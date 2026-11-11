@@ -81,6 +81,12 @@ export class YouTubePlayer {
     return moved;
   }
 
+  /** YouTube's player container around the video (where the overlay is mounted). */
+  container(): HTMLElement | null {
+    const v = this.current();
+    return (v?.closest<HTMLElement>('.html5-video-player') ?? v?.parentElement) || null;
+  }
+
   snapshot(): PlayerSnapshot {
     const { kind, videoId } = parseYouTubeUrl(location.href);
     const tabVisible = document.visibilityState === 'visible';

@@ -3,17 +3,21 @@ import { browser } from 'wxt/browser';
 import { getSettings, rewindAmount, watchSettings, type Settings } from '@/shared/settings';
 import { isMessage, type AttentionUpdate, type PingResponse } from '@/shared/messages';
 import { formatTime, type PlayerSnapshot } from '@/shared/playback';
+import { GazeController, type ControllerView, type StepResult } from '@/shared/gazeController';
 import { YouTubePlayer } from '@/youtube/player';
 import { createDebugPanel } from '@/youtube/debugPanel';
+import { createOverlay } from '@/youtube/overlay';
 
 /** Attention updates older than this are treated as "no data" (camera off / tab not targeted). */
 const ATTENTION_STALE_MS = 1000;
+/** How often the state machine runs between attention updates (keeps the countdown smooth). */
+const TICK_MS = 50;
 
 /**
  * Content script that runs on YouTube.
- * M3: finds and controls the <video> (pause / play / rewind), tracks who paused it, receives
- * attention updates from the background, and shows a debug panel.
- * M4 adds the look-away state machine and countdown overlay on top of this.
+ *  - M3: finds and controls the <video>, tracks who paused it, receives attention updates.
+ *  - M4: runs the GazeController state machine (look away ≥ T → pause; look back ≥ D →
+ *        rewind T+B and play) and draws the countdown/paused overlay on the player.
  */
 export default defineContentScript({
   matches: ['*://*.youtube.com/*'],
@@ -24,15 +28,46 @@ export default defineContentScript({
 
     let settings: Settings = await getSettings();
     let attention: AttentionUpdate | null = null;
+    let lastView: ControllerView | null = null;
 
     const panel = createDebugPanel();
-    const player = new YouTubePlayer(() => render());
+    const overlay = createOverlay();
+    const player = new YouTubePlayer(() => tick());
+    const controller = new GazeController();
 
     function freshAttention(): AttentionUpdate | null {
       return attention && Date.now() - attention.sentAt < ATTENTION_STALE_MS ? attention : null;
     }
 
-    function render() {
+    /** Runs the state machine once, applies its actions to the player, and redraws. */
+    function tick() {
+      const snap = player.snapshot();
+      const result = controller.step({
+        now: performance.now(),
+        attending: freshAttention()?.attending ?? null,
+        player: snap,
+        settings,
+      });
+      applyActions(result);
+      lastView = result.view;
+      overlay.attach(player.container());
+      overlay.render(result.view, settings.showOverlay);
+      renderPanel(snap);
+    }
+
+    function applyActions({ actions, transition }: StepResult) {
+      if (transition) console.log(`[GazePause] ${transition.from} → ${transition.to}`);
+      for (const a of actions) {
+        if (a.type === 'pause') player.pause();
+        if (a.type === 'rewind') {
+          const moved = player.rewind(a.seconds);
+          if (settings.showOverlay) overlay.toast(`⟲ Rewound ${moved.toFixed(1)} s`);
+        }
+        if (a.type === 'play') void player.play();
+      }
+    }
+
+    function renderPanel(snap: PlayerSnapshot) {
       panel.setVisible(settings.debugPanel);
       if (!settings.debugPanel) return;
       panel.update({
@@ -40,7 +75,8 @@ export default defineContentScript({
           ? `on · T ${settings.lookAwayThreshold}s · rewind ${rewindAmount(settings)}s · resume after ${settings.resumeDelay}s`
           : 'off',
         enabled: settings.enabled,
-        playerLine: describePlayer(player.snapshot()),
+        playerLine: describePlayer(snap),
+        controllerLine: lastView ? describeView(lastView) : '—',
         attention: freshAttention(),
       });
     }
@@ -50,14 +86,15 @@ export default defineContentScript({
     player.refresh();
     const onNavigate = () => {
       player.refresh();
-      render();
+      tick();
     };
     window.addEventListener('yt-navigate-finish', onNavigate);
-    ctx.setInterval(onNavigate, 500);
+    ctx.setInterval(() => player.refresh(), 500);
+    ctx.setInterval(tick, TICK_MS);
 
     const unwatch = watchSettings((s) => {
       settings = s;
-      render();
+      tick();
     });
 
     const onMessage = (msg: unknown, _sender: unknown, sendResponse: (r: unknown) => void) => {
@@ -69,16 +106,17 @@ export default defineContentScript({
 
         case 'gp:attention':
           attention = msg.update;
-          render();
+          tick();
           return;
 
         case 'gp:player-command': {
-          // Manual test controls from the popup. M4 will call the same player methods.
+          // Manual test controls from the popup (they act like the user, not like GazePause's
+          // automatic control, except that the pause is still attributed to GazePause).
           const done = async () => {
             if (msg.command === 'pause') player.pause();
             if (msg.command === 'play') await player.play();
             if (msg.command === 'rewind') player.rewind(msg.seconds);
-            render();
+            tick();
             sendResponse(player.snapshot());
           };
           void done();
@@ -88,7 +126,7 @@ export default defineContentScript({
     };
     browser.runtime.onMessage.addListener(onMessage);
 
-    render();
+    tick();
 
     // Clean up if the extension is reloaded/updated while the page stays open.
     ctx.onInvalidated(() => {
@@ -97,6 +135,7 @@ export default defineContentScript({
       browser.runtime.onMessage.removeListener(onMessage);
       player.destroy();
       panel.remove();
+      overlay.remove();
     });
   },
 });
@@ -109,4 +148,19 @@ function describePlayer(p: PlayerSnapshot): string {
   if (p.playing) return `▶ playing ${time}${kind}`;
   const by = p.pausedBy === 'gazepause' ? 'by GazePause' : p.pausedBy === 'ended' ? '(ended)' : 'by you';
   return `⏸ paused ${by} ${time}${kind}`;
+}
+
+function describeView(v: ControllerView): string {
+  switch (v.state) {
+    case 'idle':
+      return 'idle (not playing / ad / off)';
+    case 'watching':
+      return 'watching';
+    case 'away':
+      return `away · pausing in ${(v.remainingMs / 1000).toFixed(1)} s`;
+    case 'paused':
+      return 'paused by gaze · waiting for you to look back';
+    case 'resuming':
+      return `resuming in ${(v.remainingMs / 1000).toFixed(1)} s`;
+  }
 }

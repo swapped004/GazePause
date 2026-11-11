@@ -5,6 +5,8 @@ export interface DebugPanelData {
   settingsLine: string;
   enabled: boolean;
   playerLine: string;
+  /** GazePause state machine state, e.g. "away · pausing in 0.6 s" (M4). */
+  controllerLine: string;
   /** null = no recent attention data (camera off, or this isn't the active tab). */
   attention: AttentionUpdate | null;
 }
@@ -46,6 +48,7 @@ export function createDebugPanel() {
     <div class="panel">
       <div class="row title"><span class="dot" id="d-enabled"></span>GazePause <span id="settings"></span></div>
       <div class="row"><span class="label">Player</span><span id="player"></span></div>
+      <div class="row"><span class="label">State</span><span id="controller"></span></div>
       <div class="row"><span class="label">Attention</span><span class="dot" id="d-att"></span><span id="attention"></span></div>
     </div>
   `;
@@ -57,6 +60,7 @@ export function createDebugPanel() {
       el('d-enabled').className = `dot ${d.enabled ? 'on' : ''}`;
       el('settings').textContent = d.settingsLine;
       el('player').textContent = d.playerLine;
+      el('controller').textContent = d.controllerLine;
       const a = d.attention;
       el('d-att').className = `dot ${a ? (a.attending ? 'on' : 'away') : ''}`;
       el('attention').textContent = !a

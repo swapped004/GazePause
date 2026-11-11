@@ -3,9 +3,8 @@
 Implicit attention tracking for automatic video playback control. A Chrome extension that
 pauses YouTube when you look away from the screen and rewinds a little when you look back.
 
-> Status: **M3 (YouTube controller)**. Attention is detected every frame and forwarded to the
-> active YouTube tab, which can pause / play / rewind the video and knows who paused it.
-> The automatic look-away → pause → rewind behavior (M4) comes next.
+> Status: **M4 (core demo)**. Look away for T seconds → countdown on the player → pause.
+> Look back → rewinds T + B seconds and resumes. Start the camera from the popup first.
 
 ## Setup
 
