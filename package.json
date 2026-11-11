@@ -10,11 +10,15 @@
     "zip": "wxt zip",
     "compile": "tsc --noEmit",
     "test": "vitest run",
-    "postinstall": "wxt prepare"
+    "postinstall": "node scripts/setup-mediapipe.mjs && wxt prepare",
+    "setup:mediapipe": "node scripts/setup-mediapipe.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
     "vitest": "^5.1.0",
     "wxt": "^0.21.5"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "1.2.0"
   }
 }

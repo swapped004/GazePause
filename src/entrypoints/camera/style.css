@@ -1,0 +1,95 @@
+:root {
+  --bg: #f6f6f4;
+  --card: #ffffff;
+  --fg: #1a1a1a;
+  --muted: #666;
+  --border: #e3e3e3;
+  --accent: #3b6cf6;
+  --ok: #1e8e3e;
+  --warn: #b26a00;
+  --err: #c5221f;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616;
+    --card: #1f1f1f;
+    --fg: #eeeeee;
+    --muted: #a0a0a0;
+    --border: #3a3a3a;
+    --accent: #7c9dff;
+    --ok: #5bd17b;
+    --warn: #f0b44c;
+    --err: #ff7b72;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 15px/1.5 system-ui, -apple-system, sans-serif;
+}
+
+main { max-width: 720px; margin: 0 auto; padding: 32px 16px 64px; }
+
+h1 { font-size: 24px; margin: 0 0 6px; }
+h2 { font-size: 16px; margin: 0; }
+.lede { color: var(--muted); margin: 0 0 20px; }
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+}
+.card > p { margin: 8px 0; }
+.welcome { border-color: var(--accent); }
+
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+button {
+  font: inherit;
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+button:disabled { opacity: 0.5; cursor: default; }
+
+.help { color: var(--muted); font-size: 13px; }
+code { font-size: 12px; }
+
+.status { font-weight: 600; color: var(--muted); }
+.status[data-state='running'] { color: var(--ok); }
+.status[data-state='starting'] { color: var(--warn); }
+.status[data-state='error'] { color: var(--err); }
+
+/* Mirrored like a selfie camera; canvas sits exactly on top of the video. */
+.stage {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #000;
+  transform: scaleX(-1);
+}
+.stage video, .stage canvas { display: block; width: 100%; height: auto; }
+.stage canvas { position: absolute; inset: 0; height: 100%; }
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+  margin: 12px 0 0;
+}
+.stats div { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+.stats dt { font-size: 12px; color: var(--muted); }
+.stats dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stats dd[data-ok='true'] { color: var(--ok); }
+.stats dd[data-ok='false'] { color: var(--err); }

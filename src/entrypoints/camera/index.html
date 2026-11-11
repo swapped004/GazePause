@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GazePause · Camera</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>GazePause camera</h1>
+        <p class="lede">
+          GazePause uses your webcam to tell whether you're looking at the screen. Everything runs
+          on this computer: no video is recorded, stored, or sent anywhere.
+        </p>
+      </header>
+
+      <section id="welcome" class="card welcome" hidden>
+        <strong>Welcome!</strong> First, allow camera access below. You only need to do this once.
+      </section>
+
+      <!-- Step 1: permission -->
+      <section class="card" id="permission-card">
+        <h2>1 · Camera access</h2>
+        <p id="permission-text">Checking…</p>
+        <button id="allow" type="button" hidden>Allow camera</button>
+        <p id="permission-help" class="help" hidden>
+          Camera access is blocked for GazePause. Click the camera icon at the right end of the
+          address bar (or open <code>chrome://settings/content/camera</code>), allow it for
+          GazePause, then reload this page.
+        </p>
+      </section>
+
+      <!-- Step 2: live preview + tracking -->
+      <section class="card" id="preview-card" hidden>
+        <div class="row">
+          <h2>2 · Face tracking</h2>
+          <button id="toggle-tracking" type="button">Start tracking</button>
+        </div>
+        <p class="status" id="tracking-status">Camera off</p>
+
+        <div class="stage" id="stage">
+          <video id="preview" autoplay muted playsinline></video>
+          <canvas id="overlay"></canvas>
+        </div>
+
+        <dl class="stats">
+          <div><dt>Face</dt><dd id="stat-face">—</dd></div>
+          <div><dt>Tracking rate</dt><dd id="stat-fps">—</dd></div>
+          <div><dt>Time per frame</dt><dd id="stat-ms">—</dd></div>
+          <div><dt>Camera frame</dt><dd id="stat-size">—</dd></div>
+        </dl>
+        <p class="help">
+          The preview is mirrored like a selfie camera. The green outline comes from the hidden
+          tracker in the background, the same one that will control YouTube.
+        </p>
+      </section>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

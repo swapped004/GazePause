@@ -7,7 +7,14 @@ import {
   updateSettings,
   type Settings,
 } from '@/shared/settings';
-import type { PingResponse } from '@/shared/messages';
+import {
+  describeCameraState,
+  isMessage,
+  sendQuiet,
+  type CameraState,
+  type Message,
+  type PingResponse,
+} from '@/shared/messages';
 
 type NumericKey = keyof typeof RANGES;
 const NUMERIC_KEYS = Object.keys(RANGES) as NumericKey[];
@@ -58,6 +65,56 @@ async function checkActiveTab() {
   }
 }
 
+// ---------- Camera ----------
+
+const cameraStatusEl = $<HTMLElement>('camera-status');
+const cameraToggleEl = $<HTMLButtonElement>('camera-toggle');
+let cameraState: CameraState = { status: 'off' };
+const send = (msg: Message) => browser.runtime.sendMessage(msg);
+
+function renderCamera(s: CameraState) {
+  cameraState = s;
+  cameraStatusEl.textContent = describeCameraState(s);
+  cameraStatusEl.dataset.state = s.status;
+  const needsPermission = s.error === 'permission';
+  cameraToggleEl.disabled = s.status === 'starting' || s.error === 'disabled';
+  cameraToggleEl.textContent = needsPermission
+    ? 'Allow…'
+    : s.status === 'running' || s.status === 'starting'
+      ? 'Stop'
+      : 'Start';
+}
+
+function openCameraPage() {
+  void browser.tabs.create({ url: browser.runtime.getURL('/camera.html') });
+  window.close();
+}
+
+cameraToggleEl.addEventListener('click', async () => {
+  // Permission can't be requested from the popup, so send the user to the camera page.
+  if (cameraState.error === 'permission') return openCameraPage();
+  const running = cameraState.status === 'running';
+  if (!running) renderCamera({ status: 'starting' });
+  const res = (await sendQuiet(send, { type: running ? 'gp:camera-stop' : 'gp:camera-start' })) as
+    | CameraState
+    | undefined;
+  if (res) renderCamera(res);
+});
+
+$('open-camera-page').addEventListener('click', (e) => {
+  e.preventDefault();
+  openCameraPage();
+});
+
+browser.runtime.onMessage.addListener((msg: unknown) => {
+  if (isMessage(msg) && msg.type === 'gp:camera-state') renderCamera(msg.state);
+});
+
+async function refreshCamera() {
+  const s = (await sendQuiet(send, { type: 'gp:camera-status' })) as CameraState | undefined;
+  if (s) renderCamera(s);
+}
+
 async function init() {
   for (const key of NUMERIC_KEYS) {
     const input = $<HTMLInputElement>(key);
@@ -66,12 +123,15 @@ async function init() {
     // 'input' fires while dragging, so the label and stored value update live.
     input.addEventListener('input', () => save({ [key]: Number(input.value) }));
   }
-  enabledEl.addEventListener('change', () => save({ enabled: enabledEl.checked }));
+  enabledEl.addEventListener('change', async () => {
+    await save({ enabled: enabledEl.checked });
+    await refreshCamera();
+  });
   overlayEl.addEventListener('change', () => save({ showOverlay: overlayEl.checked }));
   $<HTMLButtonElement>('reset').addEventListener('click', async () => render(await resetSettings()));
 
   render(await getSettings());
-  await checkActiveTab();
+  await Promise.all([checkActiveTab(), refreshCamera()]);
 }
 
 void init();

@@ -1,13 +1,61 @@
 /**
- * Messages passed between extension parts (popup, background, content script).
- * Every message has a `type` string so handlers can switch on it.
+ * Messages passed between extension parts. Every message has a `type` string starting with
+ * "gp:" so handlers can switch on it and ignore anything else.
+ *
+ * Who talks to whom (M1):
+ *   popup / camera page ──gp:camera-start|stop|status──▶ background
+ *   background ──gp:offscreen-start|stop|status──▶ offscreen document (camera + MediaPipe)
+ *   offscreen ──gp:camera-state, gp:face-frame──▶ everyone listening (broadcast)
+ *   camera page ──gp:preview-heartbeat──▶ offscreen ("send me landmarks, I'm drawing them")
+ *   popup ──gp:ping──▶ YouTube content script
  */
 
-/** Popup → content script: "are you running on this tab?" */
+// ---------- Camera state ----------
+
+export type CameraStatus = 'off' | 'starting' | 'running' | 'error';
+
+export type CameraErrorCode =
+  | 'permission' // camera access not granted to the extension yet (or blocked)
+  | 'no-camera' // no camera device found
+  | 'in-use' // camera busy / couldn't be opened
+  | 'model' // MediaPipe failed to load
+  | 'disabled' // GazePause is switched off in settings
+  | 'unknown';
+
+export interface CameraState {
+  status: CameraStatus;
+  error?: CameraErrorCode;
+  /** Human-readable detail for errors. */
+  message?: string;
+  /** Which MediaPipe backend is in use once running. */
+  delegate?: 'GPU' | 'CPU';
+}
+
+// ---------- Per-frame tracking output ----------
+
+export interface FaceFrame {
+  /** performance.now() in the offscreen document when the frame was processed. */
+  t: number;
+  faceFound: boolean;
+  /** Smoothed processed-frames-per-second. */
+  fps: number;
+  /** Time MediaPipe took for this frame, in ms. */
+  inferenceMs: number;
+  /** Camera frame size in pixels (needed to draw landmarks with the right aspect ratio). */
+  width: number;
+  height: number;
+  /**
+   * Flat [x0, y0, x1, y1, …] normalized (0–1) landmark coordinates, 478 points.
+   * Only included while a preview page is open (see gp:preview-heartbeat) to keep messages small.
+   */
+  landmarks?: number[];
+}
+
+// ---------- Message types ----------
+
 export interface PingMessage {
   type: 'gp:ping';
 }
-
 export interface PingResponse {
   ok: true;
   /** True if a <video> element is currently on the page. */
@@ -15,7 +63,40 @@ export interface PingResponse {
   url: string;
 }
 
-export type Message = PingMessage;
+/** To background. Response: CameraState. */
+export interface CameraCommandMessage {
+  type: 'gp:camera-start' | 'gp:camera-stop' | 'gp:camera-status';
+}
+
+/** Background → offscreen. Response: CameraState. */
+export interface OffscreenCommandMessage {
+  type: 'gp:offscreen-start' | 'gp:offscreen-stop' | 'gp:offscreen-status';
+}
+
+/** Broadcast whenever the camera state changes. */
+export interface CameraStateMessage {
+  type: 'gp:camera-state';
+  state: CameraState;
+}
+
+/** Broadcast for every processed camera frame. */
+export interface FaceFrameMessage {
+  type: 'gp:face-frame';
+  frame: FaceFrame;
+}
+
+/** Sent ~1/s by the camera page while it is open, so the offscreen doc includes landmarks. */
+export interface PreviewHeartbeatMessage {
+  type: 'gp:preview-heartbeat';
+}
+
+export type Message =
+  | PingMessage
+  | CameraCommandMessage
+  | OffscreenCommandMessage
+  | CameraStateMessage
+  | FaceFrameMessage
+  | PreviewHeartbeatMessage;
 
 export function isMessage(value: unknown): value is Message {
   return (
@@ -24,4 +105,43 @@ export function isMessage(value: unknown): value is Message {
     typeof (value as { type?: unknown }).type === 'string' &&
     (value as { type: string }).type.startsWith('gp:')
   );
+}
+
+/**
+ * runtime.sendMessage that doesn't throw when nobody is listening
+ * (e.g. broadcasting while the popup and camera page are closed).
+ */
+export async function sendQuiet<R = unknown>(
+  send: (msg: Message) => Promise<R>,
+  msg: Message,
+): Promise<R | undefined> {
+  try {
+    return await send(msg);
+  } catch {
+    return undefined;
+  }
+}
+
+export function describeCameraState(s: CameraState): string {
+  switch (s.status) {
+    case 'off':
+      return s.error === 'disabled' ? 'Off (GazePause is switched off)' : 'Camera off';
+    case 'starting':
+      return 'Starting camera…';
+    case 'running':
+      return `Tracking${s.delegate ? ` (${s.delegate})` : ''}`;
+    case 'error':
+      switch (s.error) {
+        case 'permission':
+          return 'Camera access needed';
+        case 'no-camera':
+          return 'No camera found';
+        case 'in-use':
+          return 'Camera is busy or unavailable';
+        case 'model':
+          return 'Face tracker failed to load';
+        default:
+          return `Error${s.message ? `: ${s.message}` : ''}`;
+      }
+  }
 }

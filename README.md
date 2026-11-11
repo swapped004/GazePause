@@ -3,8 +3,8 @@
 Implicit attention tracking for automatic video playback control. A Chrome extension that
 pauses YouTube when you look away from the screen and rewinds a little when you look back.
 
-> Status: **M0 (scaffold)**. Settings, popup and the YouTube content script work; camera and
-> gaze tracking come in later milestones.
+> Status: **M1 (camera pipeline)**. Camera + MediaPipe face tracking run in a hidden offscreen
+> document, with a live preview page. Attention detection and video control come next.
 
 ## Setup
 
@@ -13,6 +13,8 @@ Requires Node.js 20+.
 ```bash
 npm install
 ```
+This also runs `scripts/setup-mediapipe.mjs`, which copies MediaPipe's WASM files into
+`public/mediapipe/` and downloads the face model (~4 MB). Re-run with `npm run setup:mediapipe`.
 
 ## Run
 
@@ -44,7 +46,10 @@ extension card and refresh the YouTube tab.
 wxt.config.ts                 manifest settings
 src/entrypoints/background.ts service worker
 src/entrypoints/youtube.content.ts  runs on youtube.com
-src/entrypoints/popup/        settings popup
-src/shared/                   settings + message types (shared by all parts)
+src/entrypoints/popup/        settings popup + camera start/stop
+src/entrypoints/offscreen/    hidden page: webcam + MediaPipe face tracking
+src/entrypoints/camera/       camera permission + live landmark preview
+src/shared/                   settings, message types, MediaPipe loader
+scripts/setup-mediapipe.mjs   bundles MediaPipe files into public/
 tests/                        unit tests
 ```
