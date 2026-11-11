@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GazePause</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>GazePause</h1>
+      <label class="switch" title="Turn GazePause on or off">
+        <input type="checkbox" id="enabled" />
+        <span class="slider"></span>
+      </label>
+    </header>
+
+    <p id="tab-status" class="status">Checking this tab…</p>
+
+    <section id="controls">
+      <div class="field">
+        <label for="lookAwayThreshold">
+          Pause after looking away for <output id="lookAwayThreshold-out"></output>
+        </label>
+        <input type="range" id="lookAwayThreshold" />
+      </div>
+
+      <div class="field">
+        <label for="rewindBuffer">
+          Extra rewind <output id="rewindBuffer-out"></output>
+        </label>
+        <input type="range" id="rewindBuffer" />
+        <small>Rewinds <strong id="rewind-total"></strong> in total when you look back.</small>
+      </div>
+
+      <div class="field">
+        <label for="resumeDelay">
+          Resume after looking back for <output id="resumeDelay-out"></output>
+        </label>
+        <input type="range" id="resumeDelay" />
+      </div>
+
+      <label class="check">
+        <input type="checkbox" id="showOverlay" />
+        Show countdown on the video
+      </label>
+    </section>
+
+    <footer>
+      <button id="reset" type="button">Reset to defaults</button>
+    </footer>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
