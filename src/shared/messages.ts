@@ -1,3 +1,5 @@
+import type { AttentionResult, FaceFeatures } from './attention';
+
 /**
  * Messages passed between extension parts. Every message has a `type` string starting with
  * "gp:" so handlers can switch on it and ignore anything else.
@@ -44,6 +46,10 @@ export interface FaceFrame {
   /** Camera frame size in pixels (needed to draw landmarks with the right aspect ratio). */
   width: number;
   height: number;
+  /** Head pose, eye direction and eye closure for this frame (M2). */
+  features: FaceFeatures;
+  /** Attention decision for this frame (M2). `attention.attending` is the filtered result. */
+  attention: AttentionResult;
   /**
    * Flat [x0, y0, x1, y1, …] normalized (0–1) landmark coordinates, 478 points.
    * Only included while a preview page is open (see gp:preview-heartbeat) to keep messages small.

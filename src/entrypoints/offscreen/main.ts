@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import type { FaceLandmarker } from '@mediapipe/tasks-vision';
 import { loadFaceTracker } from '@/shared/faceTracker';
+import { AttentionFilter, extractFeatures } from '@/shared/attention';
 import {
   isMessage,
   sendQuiet,
@@ -38,6 +39,7 @@ let reader: ReadableStreamDefaultReader<VideoFrame> | null = null;
 let landmarker: FaceLandmarker | null = null;
 let delegate: 'GPU' | 'CPU' | undefined;
 let lastPreviewHeartbeat = -Infinity;
+const attentionFilter = new AttentionFilter();
 /** Increments on every start/stop so an old frame loop knows to quit. */
 let runId = 0;
 
@@ -122,6 +124,7 @@ function stop(): CameraState {
 async function frameLoop(myRun: number, r: ReadableStreamDefaultReader<VideoFrame>) {
   let lastProcessed = -Infinity;
   let fps = 0;
+  attentionFilter.reset();
 
   while (myRun === runId) {
     let result: ReadableStreamReadResult<VideoFrame>;
@@ -160,6 +163,7 @@ async function frameLoop(myRun: number, r: ReadableStreamDefaultReader<VideoFram
     lastProcessed = now;
 
     const face = res.faceLandmarks[0];
+    const features = extractFeatures(res);
     const out: FaceFrame = {
       t: now,
       faceFound: !!face,
@@ -167,6 +171,8 @@ async function frameLoop(myRun: number, r: ReadableStreamDefaultReader<VideoFram
       inferenceMs: Math.round(inferenceMs * 10) / 10,
       width,
       height,
+      features,
+      attention: attentionFilter.update(features, now),
     };
     // Only ship the 478 landmarks while a preview page is open and drawing them.
     if (face && now - lastPreviewHeartbeat < PREVIEW_TIMEOUT_MS) {

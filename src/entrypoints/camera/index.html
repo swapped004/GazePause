@@ -56,6 +56,43 @@
           tracker in the background, the same one that will control YouTube.
         </p>
       </section>
+
+      <!-- Step 3: attention debug readout (M2) -->
+      <section class="card" id="attention-card" hidden>
+        <div class="row">
+          <h2>3 · Attention</h2>
+          <span class="verdict" id="verdict" data-state="unknown">—</span>
+        </div>
+        <p class="help" id="verdict-reason">&nbsp;</p>
+
+        <div class="attention-grid">
+          <figure>
+            <canvas id="gaze-plot" width="300" height="240"></canvas>
+            <figcaption>
+              Where you're looking (head + eyes), as you see it. The box is the "on screen"
+              area. <span class="dot gaze"></span> gaze · <span class="dot head"></span> head only
+            </figcaption>
+          </figure>
+
+          <table class="numbers">
+            <tbody>
+              <tr><th>Head yaw</th><td id="n-head-yaw">—</td></tr>
+              <tr><th>Head pitch</th><td id="n-head-pitch">—</td></tr>
+              <tr><th>Head roll</th><td id="n-head-roll">—</td></tr>
+              <tr><th>Eyes left/right</th><td id="n-eye-x">—</td></tr>
+              <tr><th>Eyes up/down</th><td id="n-eye-y">—</td></tr>
+              <tr><th>Eyes closed</th><td id="n-eye-closed">—</td></tr>
+              <tr class="sep"><th>Gaze yaw</th><td id="n-gaze-yaw">—</td></tr>
+              <tr><th>Gaze pitch</th><td id="n-gaze-pitch">—</td></tr>
+              <tr><th>This frame</th><td id="n-raw">—</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="help">
+          Yaw + = your left, pitch + = up. "This frame" is the unfiltered verdict; the badge
+          above is the filtered one (blinks ignored, ~0.1 s debounce).
+        </p>
+      </section>
     </main>
     <script type="module" src="./main.ts"></script>
   </body>

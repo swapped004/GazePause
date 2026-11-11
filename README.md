@@ -3,8 +3,9 @@
 Implicit attention tracking for automatic video playback control. A Chrome extension that
 pauses YouTube when you look away from the screen and rewinds a little when you look back.
 
-> Status: **M1 (camera pipeline)**. Camera + MediaPipe face tracking run in a hidden offscreen
-> document, with a live preview page. Attention detection and video control come next.
+> Status: **M2 (attention classifier)**. Camera + MediaPipe run in a hidden offscreen document and
+> decide every frame whether you're looking at the screen; the camera page shows a live readout.
+> Controlling YouTube comes next.
 
 ## Setup
 
@@ -49,7 +50,8 @@ src/entrypoints/youtube.content.ts  runs on youtube.com
 src/entrypoints/popup/        settings popup + camera start/stop
 src/entrypoints/offscreen/    hidden page: webcam + MediaPipe face tracking
 src/entrypoints/camera/       camera permission + live landmark preview
-src/shared/                   settings, message types, MediaPipe loader
+src/shared/                   settings, message types, MediaPipe loader,
+                              attention.ts (looking at screen or not, pure logic)
 scripts/setup-mediapipe.mjs   bundles MediaPipe files into public/
 tests/                        unit tests
 ```

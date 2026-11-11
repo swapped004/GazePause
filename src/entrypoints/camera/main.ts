@@ -8,6 +8,7 @@ import {
   type FaceFrame,
   type Message,
 } from '@/shared/messages';
+import { DEFAULT_ATTENTION_CONFIG, type AwayReason } from '@/shared/attention';
 
 /**
  * Camera page: (1) asks for camera permission on the extension's origin, which the hidden
@@ -160,7 +161,99 @@ function onFrame(f: FaceFrame) {
   }
 }
 
+// ---------- Attention readout (M2) ----------
+
+const attentionCard = $<HTMLElement>('attention-card');
+const verdictEl = $<HTMLElement>('verdict');
+const verdictReasonEl = $<HTMLElement>('verdict-reason');
+const plot = $<HTMLCanvasElement>('gaze-plot');
+const plotCtx = plot.getContext('2d')!;
+
+const REASON_TEXT: Record<AwayReason, string> = {
+  'no-face': 'No face in view',
+  'eyes-closed': 'Eyes closed',
+  left: 'Looking to your left',
+  right: 'Looking to your right',
+  up: 'Looking up',
+  down: 'Looking down',
+};
+
+const deg = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(0)}°`;
+const num = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}`;
+
+function renderAttention(f: FaceFrame | null) {
+  attentionCard.hidden = !f;
+  if (!f) return;
+  const a = f.attention;
+  const ft = f.features;
+
+  verdictEl.textContent = a.attending ? 'Attending' : 'Away';
+  verdictEl.dataset.state = a.attending ? 'on' : 'away';
+  verdictReasonEl.textContent = a.awayReason ? REASON_TEXT[a.awayReason] : 'Looking at the screen';
+
+  const set = (id: string, text: string) => ($(id).textContent = text);
+  if (ft.faceFound) {
+    set('n-head-yaw', deg(ft.headYaw));
+    set('n-head-pitch', deg(ft.headPitch));
+    set('n-head-roll', deg(ft.headRoll));
+    set('n-eye-x', num(ft.eyeX));
+    set('n-eye-y', num(ft.eyeY));
+    set('n-eye-closed', ft.eyeClosed.toFixed(2));
+    set('n-gaze-yaw', deg(a.gazeYaw));
+    set('n-gaze-pitch', deg(a.gazePitch));
+  } else {
+    for (const id of ['n-head-yaw', 'n-head-pitch', 'n-head-roll', 'n-eye-x', 'n-eye-y', 'n-eye-closed', 'n-gaze-yaw', 'n-gaze-pitch'])
+      set(id, '—');
+  }
+  set('n-raw', a.onScreen ? 'on screen' : (a.reason ? REASON_TEXT[a.reason] : 'away'));
+  $('n-raw').dataset.ok = String(a.onScreen);
+
+  drawGazePlot(f);
+}
+
+/**
+ * Small chart of gaze direction. Drawn from the viewer's own perspective: looking to your left
+ * moves the dot left. The rectangle is the on-screen region from the classifier config.
+ */
+function drawGazePlot(f: FaceFrame) {
+  const cfg = DEFAULT_ATTENTION_CONFIG;
+  const W = plot.width, H = plot.height;
+  const RANGE_YAW = 60, RANGE_PITCH = 50; // degrees shown from centre to edge
+  const px = (yaw: number) => W / 2 - (yaw / RANGE_YAW) * (W / 2); // + yaw = left
+  const py = (pitch: number) => H / 2 - (pitch / RANGE_PITCH) * (H / 2); // + pitch = up
+  const style = getComputedStyle(document.documentElement);
+
+  plotCtx.clearRect(0, 0, W, H);
+  // Axes
+  plotCtx.strokeStyle = style.getPropertyValue('--border');
+  plotCtx.lineWidth = 1;
+  plotCtx.beginPath();
+  plotCtx.moveTo(W / 2, 0); plotCtx.lineTo(W / 2, H);
+  plotCtx.moveTo(0, H / 2); plotCtx.lineTo(W, H / 2);
+  plotCtx.stroke();
+  // On-screen box
+  plotCtx.strokeStyle = style.getPropertyValue('--ok');
+  plotCtx.lineWidth = 2;
+  const x0 = px(cfg.yawLimit), x1 = px(-cfg.yawLimit);
+  const y0 = py(cfg.pitchUpLimit), y1 = py(cfg.pitchDownLimit);
+  plotCtx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+
+  if (!f.features.faceFound) return;
+  const clampX = (x: number) => Math.min(W - 4, Math.max(4, x));
+  const clampY = (y: number) => Math.min(H - 4, Math.max(4, y));
+  const dot = (x: number, y: number, r: number, color: string) => {
+    plotCtx.fillStyle = color;
+    plotCtx.beginPath();
+    plotCtx.arc(clampX(x), clampY(y), r, 0, Math.PI * 2);
+    plotCtx.fill();
+  };
+  // Head only (no eyes), then the combined gaze estimate.
+  dot(px(f.features.headYaw - cfg.neutralYaw), py(f.features.headPitch - cfg.neutralPitch), 4, style.getPropertyValue('--muted'));
+  dot(px(f.attention.gazeYaw), py(f.attention.gazePitch), 7, f.attention.attending ? style.getPropertyValue('--accent') : style.getPropertyValue('--err'));
+}
+
 function setStats(f: FaceFrame | null) {
+  renderAttention(f);
   $('stat-face').textContent = f ? (f.faceFound ? 'Detected' : 'Not detected') : '—';
   $('stat-face').dataset.ok = f ? String(f.faceFound) : '';
   $('stat-fps').textContent = f ? `${f.fps.toFixed(1)} fps` : '—';
