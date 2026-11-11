@@ -15,6 +15,8 @@ export interface Settings {
   resumeDelay: number;
   /** Show the countdown/paused overlay on the player. */
   showOverlay: boolean;
+  /** Show the developer debug panel on YouTube (player + attention state). */
+  debugPanel: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -23,6 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   rewindBuffer: 1.0,
   resumeDelay: 0.3,
   showOverlay: true,
+  debugPanel: true,
 };
 
 /** Allowed range and slider step for each numeric setting. */
@@ -54,6 +57,7 @@ export function normalizeSettings(raw: unknown): Settings {
     rewindBuffer: clampNumber(r.rewindBuffer ?? DEFAULT_SETTINGS.rewindBuffer, 'rewindBuffer'),
     resumeDelay: clampNumber(r.resumeDelay ?? DEFAULT_SETTINGS.resumeDelay, 'resumeDelay'),
     showOverlay: typeof r.showOverlay === 'boolean' ? r.showOverlay : DEFAULT_SETTINGS.showOverlay,
+    debugPanel: typeof r.debugPanel === 'boolean' ? r.debugPanel : DEFAULT_SETTINGS.debugPanel,
   };
 }
 

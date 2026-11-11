@@ -14,7 +14,9 @@ import {
   type CameraState,
   type Message,
   type PingResponse,
+  type PlayerCommand,
 } from '@/shared/messages';
+import { formatTime, isYouTubeUrl, type PlayerSnapshot } from '@/shared/playback';
 
 type NumericKey = keyof typeof RANGES;
 const NUMERIC_KEYS = Object.keys(RANGES) as NumericKey[];
@@ -23,6 +25,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 
 const enabledEl = $<HTMLInputElement>('enabled');
 const overlayEl = $<HTMLInputElement>('showOverlay');
+const debugPanelEl = $<HTMLInputElement>('debugPanel');
 const controlsEl = $<HTMLElement>('controls');
 const rewindTotalEl = $<HTMLElement>('rewind-total');
 const tabStatusEl = $<HTMLElement>('tab-status');
@@ -31,39 +34,84 @@ const tabStatusEl = $<HTMLElement>('tab-status');
 function render(s: Settings) {
   enabledEl.checked = s.enabled;
   overlayEl.checked = s.showOverlay;
+  debugPanelEl.checked = s.debugPanel;
   controlsEl.classList.toggle('disabled', !s.enabled);
   for (const key of NUMERIC_KEYS) {
     $<HTMLInputElement>(key).value = String(s[key]);
     $<HTMLOutputElement>(`${key}-out`).textContent = `${s[key].toFixed(2).replace(/0$/, '')} s`;
   }
   rewindTotalEl.textContent = `${rewindAmount(s)} s`;
+  rewindBtnEl.textContent = `⟲ ${rewindAmount(s)} s`;
+  currentSettings = s;
 }
 
 async function save(patch: Partial<Settings>) {
   render(await updateSettings(patch));
 }
 
-/** Ask the content script on the active tab whether it is running. */
+// ---------- Active YouTube tab ----------
+
+const testControlsEl = $<HTMLElement>('test-controls');
+const rewindBtnEl = $<HTMLButtonElement>('test-rewind');
+let currentSettings: Settings | null = null;
+let youTubeTabId: number | null = null;
+
+function describePlayer(p: PlayerSnapshot): string {
+  if (!p.found) return 'Running on this tab · no video on this page';
+  if (p.ad) return 'Ad playing · GazePause waits for it to end';
+  const time = p.live ? 'live' : `${formatTime(p.currentTime)} / ${formatTime(p.duration)}`;
+  if (p.playing) return `Video playing · ${time}`;
+  const by = p.pausedBy === 'gazepause' ? 'by GazePause' : p.pausedBy === 'ended' ? '(ended)' : 'by you';
+  return `Video paused ${by} · ${time}`;
+}
+
+function renderPlayer(p: PlayerSnapshot) {
+  tabStatusEl.textContent = describePlayer(p);
+  tabStatusEl.dataset.state = 'ok';
+  testControlsEl.hidden = !p.found;
+}
+
+/** Ask the content script on the active tab whether it is running, and what the player is doing. */
 async function checkActiveTab() {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-  const isYouTube = !!tab?.url && /^https?:\/\/([^/]+\.)?youtube\.com\//.test(tab.url);
-  if (!tab?.id || !isYouTube) {
+  if (tab?.id === undefined || !isYouTubeUrl(tab.url)) {
+    youTubeTabId = null;
     tabStatusEl.textContent = 'Open a YouTube video to use GazePause.';
     tabStatusEl.dataset.state = 'idle';
+    testControlsEl.hidden = true;
     return;
   }
+  youTubeTabId = tab.id;
   try {
     const res = (await browser.tabs.sendMessage(tab.id, { type: 'gp:ping' })) as PingResponse | undefined;
-    tabStatusEl.textContent = res?.hasVideo
-      ? 'Running on this tab · video found'
-      : 'Running on this tab · no video on this page';
-    tabStatusEl.dataset.state = 'ok';
+    if (res) renderPlayer(res.player);
   } catch {
     // Content script isn't there, usually because the tab was open before the extension loaded.
     tabStatusEl.textContent = 'Not running on this tab yet. Reload the page.';
     tabStatusEl.dataset.state = 'warn';
+    testControlsEl.hidden = true;
   }
 }
+
+/** Manual player test buttons (M3). */
+async function sendPlayerCommand(cmd: PlayerCommand) {
+  if (youTubeTabId === null) return;
+  try {
+    const snap = (await browser.tabs.sendMessage(youTubeTabId, {
+      type: 'gp:player-command',
+      ...cmd,
+    } satisfies Message)) as PlayerSnapshot | undefined;
+    if (snap) renderPlayer(snap);
+  } catch {
+    await checkActiveTab();
+  }
+}
+
+$('test-pause').addEventListener('click', () => sendPlayerCommand({ command: 'pause' }));
+$('test-play').addEventListener('click', () => sendPlayerCommand({ command: 'play' }));
+rewindBtnEl.addEventListener('click', () =>
+  sendPlayerCommand({ command: 'rewind', seconds: currentSettings ? rewindAmount(currentSettings) : 2.2 }),
+);
 
 // ---------- Camera ----------
 
@@ -128,10 +176,13 @@ async function init() {
     await refreshCamera();
   });
   overlayEl.addEventListener('change', () => save({ showOverlay: overlayEl.checked }));
+  debugPanelEl.addEventListener('change', () => save({ debugPanel: debugPanelEl.checked }));
   $<HTMLButtonElement>('reset').addEventListener('click', async () => render(await resetSettings()));
 
   render(await getSettings());
   await Promise.all([checkActiveTab(), refreshCamera()]);
+  // Keep the player line (time, paused/playing) fresh while the popup is open.
+  setInterval(() => void checkActiveTab(), 1000);
 }
 
 void init();

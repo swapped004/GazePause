@@ -1,4 +1,5 @@
-import type { AttentionResult, FaceFeatures } from './attention';
+import type { AttentionResult, AwayReason, FaceFeatures } from './attention';
+import type { PlayerSnapshot } from './playback';
 
 /**
  * Messages passed between extension parts. Every message has a `type` string starting with
@@ -10,6 +11,10 @@ import type { AttentionResult, FaceFeatures } from './attention';
  *   offscreen ──gp:camera-state, gp:face-frame──▶ everyone listening (broadcast)
  *   camera page ──gp:preview-heartbeat──▶ offscreen ("send me landmarks, I'm drawing them")
  *   popup ──gp:ping──▶ YouTube content script
+ *
+ * Added in M3:
+ *   background ──gp:attention──▶ YouTube tab (attention result for each frame, forwarded)
+ *   popup ──gp:player-command──▶ YouTube tab (manual pause/play/rewind for testing)
  */
 
 // ---------- Camera state ----------
@@ -64,10 +69,28 @@ export interface PingMessage {
 }
 export interface PingResponse {
   ok: true;
-  /** True if a <video> element is currently on the page. */
-  hasVideo: boolean;
   url: string;
+  player: PlayerSnapshot;
 }
+
+/** Compact attention result, forwarded by the background to the active YouTube tab. */
+export interface AttentionUpdate {
+  attending: boolean;
+  awayReason: AwayReason | null;
+  faceFound: boolean;
+  /** Date.now() when the background forwarded it; lets the tab notice stale data. */
+  sentAt: number;
+}
+
+export interface AttentionMessage {
+  type: 'gp:attention';
+  update: AttentionUpdate;
+}
+
+export type PlayerCommand = { command: 'pause' } | { command: 'play' } | { command: 'rewind'; seconds: number };
+
+/** Popup → YouTube tab. Response: PlayerSnapshot. */
+export type PlayerCommandMessage = { type: 'gp:player-command' } & PlayerCommand;
 
 /** To background. Response: CameraState. */
 export interface CameraCommandMessage {
@@ -102,7 +125,9 @@ export type Message =
   | OffscreenCommandMessage
   | CameraStateMessage
   | FaceFrameMessage
-  | PreviewHeartbeatMessage;
+  | PreviewHeartbeatMessage
+  | AttentionMessage
+  | PlayerCommandMessage;
 
 export function isMessage(value: unknown): value is Message {
   return (

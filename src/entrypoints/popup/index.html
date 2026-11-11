@@ -17,6 +17,13 @@
 
     <p id="tab-status" class="status">Checking this tab…</p>
 
+    <div id="test-controls" class="test-controls" hidden>
+      <span>Test</span>
+      <button id="test-pause" type="button">⏸ Pause</button>
+      <button id="test-play" type="button">▶ Play</button>
+      <button id="test-rewind" type="button">⟲</button>
+    </div>
+
     <section class="camera">
       <div class="camera-row">
         <span id="camera-status" class="camera-status">Camera off</span>
@@ -51,6 +58,10 @@
       <label class="check">
         <input type="checkbox" id="showOverlay" />
         Show countdown on the video
+      </label>
+      <label class="check">
+        <input type="checkbox" id="debugPanel" />
+        Show debug panel on YouTube
       </label>
     </section>
 

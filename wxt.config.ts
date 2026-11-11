@@ -13,6 +13,8 @@ export default defineConfig({
       'Pauses YouTube when you look away and rewinds a little when you look back.',
     // offscreen: hidden page that holds the webcam (M1).
     permissions: ['storage', 'offscreen'],
+    // Lets the background read YouTube tab URLs and message those tabs (M3).
+    host_permissions: ['*://*.youtube.com/*'],
     // MediaPipe runs as WebAssembly, which MV3 only allows with 'wasm-unsafe-eval'.
     content_security_policy: {
       extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';",

@@ -1,13 +1,14 @@
 import { defineBackground } from 'wxt/utils/define-background';
 import { browser, type Browser } from 'wxt/browser';
 import { getSettings, updateSettings, watchSettings } from '@/shared/settings';
-import { isMessage, sendQuiet, type CameraState, type Message } from '@/shared/messages';
+import { isMessage, sendQuiet, type AttentionUpdate, type CameraState, type Message } from '@/shared/messages';
+import { isYouTubeUrl } from '@/shared/playback';
 
 /**
  * Background service worker.
  * - Makes sure valid settings exist after install/update, and opens the camera page on first install.
  * - Creates/closes the offscreen document that owns the camera (M1).
- * Later milestones: forwards attention results to the active YouTube tab.
+ * - Forwards each frame's attention result to the active YouTube tab (M3).
  */
 
 const OFFSCREEN_PATH = '/offscreen.html';
@@ -63,6 +64,24 @@ async function cameraStatus(): Promise<CameraState> {
   return ((await sendQuiet(send, { type: 'gp:offscreen-status' })) as CameraState | undefined) ?? { status: 'off' };
 }
 
+// ---------- Forwarding attention to YouTube (M3) ----------
+
+/** undefined = needs lookup, null = no YouTube tab active. */
+let targetTab: number | null | undefined;
+
+async function findTargetTab(): Promise<number | null> {
+  const [tab] = await browser.tabs.query({ active: true, lastFocusedWindow: true });
+  return tab?.id !== undefined && isYouTubeUrl(tab.url) ? tab.id : null;
+}
+
+async function forwardAttention(update: AttentionUpdate) {
+  if (targetTab === undefined) targetTab = await findTargetTab();
+  if (targetTab === null) return;
+  // Content scripts don't receive runtime broadcasts, so this goes to the tab directly.
+  // Fails harmlessly if the tab has no content script (e.g. opened before the extension loaded).
+  await browser.tabs.sendMessage(targetTab, { type: 'gp:attention', update } satisfies Message).catch(() => {});
+}
+
 export default defineBackground(() => {
   browser.runtime.onInstalled.addListener(async ({ reason }) => {
     // Re-saving normalizes any old/partial settings from a previous version.
@@ -79,8 +98,29 @@ export default defineBackground(() => {
     if (!s.enabled) void stopCamera();
   });
 
+  // Which tab gets attention updates: the active tab of the last-focused window, if it's
+  // YouTube. Cached, and forgotten whenever tabs/windows change so it's looked up again.
+  browser.tabs.onActivated.addListener(() => (targetTab = undefined));
+  browser.windows.onFocusChanged.addListener(() => (targetTab = undefined));
+  browser.tabs.onUpdated.addListener((_id, info) => {
+    if (info.url) targetTab = undefined;
+  });
+
   browser.runtime.onMessage.addListener((msg: unknown, _sender, sendResponse) => {
     if (!isMessage(msg)) return;
+
+    // Every processed camera frame: pass the attention result on to the YouTube tab.
+    if (msg.type === 'gp:face-frame') {
+      const { attention, faceFound } = msg.frame;
+      void forwardAttention({
+        attending: attention.attending,
+        awayReason: attention.awayReason,
+        faceFound,
+        sentAt: Date.now(),
+      });
+      return;
+    }
+
     const handlers: Partial<Record<Message['type'], () => Promise<CameraState>>> = {
       'gp:camera-start': startCamera,
       'gp:camera-stop': stopCamera,

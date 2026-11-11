@@ -1,13 +1,19 @@
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { browser } from 'wxt/browser';
 import { getSettings, rewindAmount, watchSettings, type Settings } from '@/shared/settings';
-import { isMessage, type PingResponse } from '@/shared/messages';
+import { isMessage, type AttentionUpdate, type PingResponse } from '@/shared/messages';
+import { formatTime, type PlayerSnapshot } from '@/shared/playback';
+import { YouTubePlayer } from '@/youtube/player';
+import { createDebugPanel } from '@/youtube/debugPanel';
+
+/** Attention updates older than this are treated as "no data" (camera off / tab not targeted). */
+const ATTENTION_STALE_MS = 1000;
 
 /**
  * Content script that runs on YouTube.
- * M0: proves the script loads, reads settings, and reacts live when they change.
- * It shows a small temporary "dev badge" in the corner so this is visible.
- * Later milestones: video control, look-away state machine, countdown overlay.
+ * M3: finds and controls the <video> (pause / play / rewind), tracks who paused it, receives
+ * attention updates from the background, and shows a debug panel.
+ * M4 adds the look-away state machine and countdown overlay on top of this.
  */
 export default defineContentScript({
   matches: ['*://*.youtube.com/*'],
@@ -16,65 +22,91 @@ export default defineContentScript({
   async main(ctx) {
     console.log('[GazePause] content script loaded on', location.href);
 
-    const badge = createDevBadge();
-    const render = (s: Settings) => badge.update(s);
+    let settings: Settings = await getSettings();
+    let attention: AttentionUpdate | null = null;
 
-    render(await getSettings());
+    const panel = createDebugPanel();
+    const player = new YouTubePlayer(() => render());
+
+    function freshAttention(): AttentionUpdate | null {
+      return attention && Date.now() - attention.sentAt < ATTENTION_STALE_MS ? attention : null;
+    }
+
+    function render() {
+      panel.setVisible(settings.debugPanel);
+      if (!settings.debugPanel) return;
+      panel.update({
+        settingsLine: settings.enabled
+          ? `on · T ${settings.lookAwayThreshold}s · rewind ${rewindAmount(settings)}s · resume after ${settings.resumeDelay}s`
+          : 'off',
+        enabled: settings.enabled,
+        playerLine: describePlayer(player.snapshot()),
+        attention: freshAttention(),
+      });
+    }
+
+    // Find the video now, after every YouTube navigation, and on a slow poll as a safety net
+    // (YouTube sometimes swaps the element without a navigation event).
+    player.refresh();
+    const onNavigate = () => {
+      player.refresh();
+      render();
+    };
+    window.addEventListener('yt-navigate-finish', onNavigate);
+    ctx.setInterval(onNavigate, 500);
+
     const unwatch = watchSettings((s) => {
-      console.log('[GazePause] settings changed', s);
-      render(s);
+      settings = s;
+      render();
     });
 
-    // Answer the popup's "are you there?" check.
-    const onMessage = (msg: unknown, _sender: unknown, sendResponse: (r: PingResponse) => void) => {
+    const onMessage = (msg: unknown, _sender: unknown, sendResponse: (r: unknown) => void) => {
       if (!isMessage(msg)) return;
-      if (msg.type === 'gp:ping') {
-        sendResponse({ ok: true, hasVideo: !!document.querySelector('video'), url: location.href });
+      switch (msg.type) {
+        case 'gp:ping':
+          sendResponse({ ok: true, url: location.href, player: player.snapshot() } satisfies PingResponse);
+          return;
+
+        case 'gp:attention':
+          attention = msg.update;
+          render();
+          return;
+
+        case 'gp:player-command': {
+          // Manual test controls from the popup. M4 will call the same player methods.
+          const done = async () => {
+            if (msg.command === 'pause') player.pause();
+            if (msg.command === 'play') await player.play();
+            if (msg.command === 'rewind') player.rewind(msg.seconds);
+            render();
+            sendResponse(player.snapshot());
+          };
+          void done();
+          return true; // async response
+        }
       }
     };
     browser.runtime.onMessage.addListener(onMessage);
 
+    render();
+
     // Clean up if the extension is reloaded/updated while the page stays open.
     ctx.onInvalidated(() => {
       unwatch();
+      window.removeEventListener('yt-navigate-finish', onNavigate);
       browser.runtime.onMessage.removeListener(onMessage);
-      badge.remove();
+      player.destroy();
+      panel.remove();
     });
   },
 });
 
-/** Small fixed badge in a Shadow DOM so YouTube's CSS can't affect it. Temporary (M0 only). */
-function createDevBadge() {
-  const host = document.createElement('div');
-  host.id = 'gazepause-dev-badge';
-  const shadow = host.attachShadow({ mode: 'open' });
-  shadow.innerHTML = `
-    <style>
-      .badge {
-        position: fixed; bottom: 16px; left: 16px; z-index: 2147483647;
-        font: 12px/1.4 system-ui, sans-serif; color: #fff;
-        background: rgba(20, 20, 20, 0.85); border-radius: 999px;
-        padding: 6px 12px; pointer-events: none; display: flex; gap: 8px; align-items: center;
-      }
-      .dot { width: 8px; height: 8px; border-radius: 50%; }
-      .on  { background: #3ddc84; }
-      .off { background: #888; }
-    </style>
-    <div class="badge"><span class="dot"></span><span class="text"></span></div>
-  `;
-  document.documentElement.appendChild(host);
-  const dot = shadow.querySelector<HTMLSpanElement>('.dot')!;
-  const text = shadow.querySelector<HTMLSpanElement>('.text')!;
-
-  return {
-    update(s: Settings) {
-      dot.className = `dot ${s.enabled ? 'on' : 'off'}`;
-      text.textContent = s.enabled
-        ? `GazePause on · T ${s.lookAwayThreshold}s · rewind ${rewindAmount(s)}s · resume after ${s.resumeDelay}s`
-        : 'GazePause off';
-    },
-    remove() {
-      host.remove();
-    },
-  };
+function describePlayer(p: PlayerSnapshot): string {
+  if (!p.found) return p.kind === 'other' ? 'no video on this page' : 'looking for video…';
+  if (p.ad) return 'ad playing (GazePause waits)';
+  const time = p.live ? 'live' : `${formatTime(p.currentTime)} / ${formatTime(p.duration)}`;
+  const kind = p.kind === 'shorts' ? ' · Shorts' : '';
+  if (p.playing) return `▶ playing ${time}${kind}`;
+  const by = p.pausedBy === 'gazepause' ? 'by GazePause' : p.pausedBy === 'ended' ? '(ended)' : 'by you';
+  return `⏸ paused ${by} ${time}${kind}`;
 }
