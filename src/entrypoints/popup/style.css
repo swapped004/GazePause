@@ -51,7 +51,7 @@ h1 { font-size: 16px; margin: 0; }
 .status[data-state='ok'] { color: var(--ok); }
 .status[data-state='warn'] { color: var(--warn); }
 
-.test-controls { display: flex; align-items: center; gap: 6px; margin: -6px 0 14px; font-size: 12px; color: var(--muted); }
+.test-controls { display: flex; align-items: center; gap: 6px; margin: 10px 0 4px; font-size: 12px; color: var(--muted); }
 .test-controls span { margin-right: 2px; }
 .test-controls button { padding: 2px 8px; font-size: 12px; }
 
@@ -73,7 +73,25 @@ h1 { font-size: 16px; margin: 0; }
 
 .check { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
 
-footer { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px; }
+footer {
+  margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.shortcut { font-size: 12px; color: var(--muted); }
+.shortcut a { color: var(--accent); }
+kbd {
+  font: 600 11px/1 system-ui, sans-serif; padding: 2px 5px; border-radius: 4px;
+  border: 1px solid var(--border); color: var(--fg);
+}
+
+.calib-row { margin-top: 4px; font-size: 12px; }
+.calib-status { color: var(--muted); }
+.calib-status[data-state='ok'] { color: var(--ok); }
+.calib-status[data-state='none'] { color: var(--warn); }
+.calib-row a { color: var(--accent); }
+
+.dev { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 8px; }
+.dev summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-bottom: 8px; }
 button {
   font: inherit;
   padding: 4px 10px;

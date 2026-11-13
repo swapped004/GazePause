@@ -166,6 +166,18 @@ export function extractFeatures(res: RawFaceResult): FaceFeatures {
 // ------------------------------------------------------------------ 2. per-frame verdict
 
 /**
+ * Gaze direction in degrees *before* subtracting the neutral point: head direction plus eye
+ * direction. When you turn your head but keep your eyes on the screen, the two cancel out.
+ * Calibration (M5) collects these values while you look at known points on the screen.
+ */
+export function rawGaze(
+  f: FaceFeatures,
+  cfg: Pick<AttentionConfig, 'eyeYawGain' | 'eyePitchGain'>,
+): { yaw: number; pitch: number } {
+  return { yaw: f.headYaw + cfg.eyeYawGain * f.eyeX, pitch: f.headPitch + cfg.eyePitchGain * f.eyeY };
+}
+
+/**
  * Instant on-screen / away decision for one frame.
  * @param wasAway previous filtered state, used for hysteresis (limits shrink while away,
  *                so the verdict doesn't flicker right at the boundary).
@@ -175,10 +187,9 @@ export function classifyFrame(f: FaceFeatures, cfg: AttentionConfig, wasAway = f
     return { onScreen: false, reason: 'no-face', gazeYaw: 0, gazePitch: 0, eyesClosed: false };
   }
 
-  // Head direction plus eye direction gives an estimate of where the person is looking.
-  // When you turn your head but keep your eyes on the screen, the two cancel out.
-  const gazeYaw = f.headYaw + cfg.eyeYawGain * f.eyeX - cfg.neutralYaw;
-  const gazePitch = f.headPitch + cfg.eyePitchGain * f.eyeY - cfg.neutralPitch;
+  const raw = rawGaze(f, cfg);
+  const gazeYaw = raw.yaw - cfg.neutralYaw;
+  const gazePitch = raw.pitch - cfg.neutralPitch;
   const eyesClosed = f.eyeClosed > cfg.closedThreshold;
 
   const shrink = wasAway ? cfg.hysteresisDeg : 0;

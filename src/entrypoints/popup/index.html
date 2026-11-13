@@ -17,17 +17,14 @@
 
     <p id="tab-status" class="status">Checking this tab…</p>
 
-    <div id="test-controls" class="test-controls" hidden>
-      <span>Test</span>
-      <button id="test-pause" type="button">⏸ Pause</button>
-      <button id="test-play" type="button">▶ Play</button>
-      <button id="test-rewind" type="button">⟲</button>
-    </div>
-
     <section class="camera">
       <div class="camera-row">
         <span id="camera-status" class="camera-status">Camera off</span>
         <button id="camera-toggle" type="button">Start</button>
+      </div>
+      <div class="camera-row calib-row">
+        <span id="calib-status" class="calib-status">—</span>
+        <a href="#" id="calibrate-link">Calibrate</a>
       </div>
       <a href="#" id="open-camera-page">Open camera preview</a>
     </section>
@@ -48,25 +45,35 @@
         <small>Rewinds <strong id="rewind-total"></strong> in total when you look back.</small>
       </div>
 
-      <div class="field">
-        <label for="resumeDelay">
-          Resume after looking back for <output id="resumeDelay-out"></output>
-        </label>
-        <input type="range" id="resumeDelay" />
-      </div>
-
       <label class="check">
         <input type="checkbox" id="showOverlay" />
         Show countdown on the video
       </label>
-      <label class="check">
-        <input type="checkbox" id="debugPanel" />
-        Show debug panel on YouTube
-      </label>
+
+      <details id="dev" class="dev">
+        <summary>Developer</summary>
+        <div class="field">
+          <label for="resumeDelay">
+            Resume after looking back for <output id="resumeDelay-out"></output>
+          </label>
+          <input type="range" id="resumeDelay" />
+        </div>
+        <label class="check">
+          <input type="checkbox" id="debugPanel" />
+          Show debug panel on YouTube
+        </label>
+        <div id="test-controls" class="test-controls" hidden>
+          <span>Test player</span>
+          <button id="test-pause" type="button">⏸ Pause</button>
+          <button id="test-play" type="button">▶ Play</button>
+          <button id="test-rewind" type="button">⟲</button>
+        </div>
+      </details>
     </section>
 
     <footer>
-      <button id="reset" type="button">Reset to defaults</button>
+      <span class="shortcut">On/off: <kbd id="shortcut">—</kbd> <a href="#" id="change-shortcut">change</a></span>
+      <button id="reset" type="button">Reset</button>
     </footer>
 
     <script type="module" src="./main.ts"></script>

@@ -132,3 +132,43 @@ code { font-size: 12px; }
 .stats dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .stats dd[data-ok='true'] { color: var(--ok); }
 .stats dd[data-ok='false'] { color: var(--err); }
+
+/* ---- Calibration (M5) ---- */
+.pill {
+  font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px;
+  border: 1px solid var(--border); color: var(--muted);
+}
+.pill[data-state='ok'] { color: var(--ok); border-color: var(--ok); }
+.actions { display: flex; gap: 8px; margin-top: 10px; }
+button.secondary { background: transparent; color: var(--fg); border-color: var(--border); }
+.calib-result { margin: 8px 0; }
+.calib-result th { width: 60%; }
+.warnings { margin: 6px 0; padding-left: 18px; color: var(--warn); font-size: 13px; }
+.warnings:empty { display: none; }
+.error { color: var(--err); font-size: 13px; }
+.card.highlight { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+
+.calib-stage {
+  position: fixed; inset: 0; z-index: 10; background: var(--bg); color: var(--fg);
+}
+.calib-stage[hidden] { display: none; }
+.calib-intro {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  max-width: 480px; padding: 0 16px; text-align: center;
+}
+.calib-intro h2 { font-size: 22px; margin-bottom: 8px; }
+.calib-intro button { font-size: 16px; padding: 8px 24px; margin-top: 8px; }
+.calib-dot {
+  --p: 0;
+  position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%;
+  background: conic-gradient(var(--accent) calc(var(--p) * 1turn), var(--border) 0);
+  transition: left 0.5s ease, top 0.5s ease;
+}
+.calib-dot::after {
+  content: ''; position: absolute; inset: 15px; border-radius: 50%; background: var(--fg);
+}
+.calib-dot[hidden] { display: none; }
+.calib-msg {
+  position: absolute; left: 50%; top: calc(50% + 48px); transform: translateX(-50%);
+  margin: 0; color: var(--muted); font-size: 14px; white-space: nowrap;
+}

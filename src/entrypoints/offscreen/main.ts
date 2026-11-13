@@ -186,8 +186,13 @@ browser.runtime.onMessage.addListener((msg: unknown, _sender, sendResponse) => {
   if (!isMessage(msg)) return;
   switch (msg.type) {
     case 'gp:offscreen-start':
+      attentionFilter.cfg = msg.config;
       start().then(sendResponse);
       return true; // async response
+    case 'gp:attention-config':
+      attentionFilter.cfg = msg.config; // new calibration: applies from the next frame
+      attentionFilter.reset();
+      return;
     case 'gp:offscreen-stop':
       sendResponse(stop());
       return;

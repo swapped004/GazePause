@@ -93,6 +93,8 @@ export default defineContentScript({
     ctx.setInterval(tick, TICK_MS);
 
     const unwatch = watchSettings((s) => {
+      // Feedback for the on/off switch (popup or keyboard shortcut), shown on the player.
+      if (s.enabled !== settings.enabled) overlay.toast(s.enabled ? 'GazePause on' : 'GazePause off');
       settings = s;
       tick();
     });

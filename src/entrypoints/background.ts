@@ -1,6 +1,7 @@
 import { defineBackground } from 'wxt/utils/define-background';
 import { browser, type Browser } from 'wxt/browser';
-import { getSettings, updateSettings, watchSettings } from '@/shared/settings';
+import { getSettings, updateSettings, watchSettings, type Settings } from '@/shared/settings';
+import { attentionConfigFor, getCalibration, watchCalibration } from '@/shared/calibration';
 import { isMessage, sendQuiet, type AttentionUpdate, type CameraState, type Message } from '@/shared/messages';
 import { isYouTubeUrl } from '@/shared/playback';
 
@@ -9,7 +10,12 @@ import { isYouTubeUrl } from '@/shared/playback';
  * - Makes sure valid settings exist after install/update, and opens the camera page on first install.
  * - Creates/closes the offscreen document that owns the camera (M1).
  * - Forwards each frame's attention result to the active YouTube tab (M3).
+ * - Passes the calibrated classifier config to the offscreen document, handles the on/off
+ *   keyboard shortcut, and shows "off" on the toolbar icon while disabled (M5).
  */
+
+/** Command name from the manifest (wxt.config.ts). */
+const TOGGLE_COMMAND = 'toggle-gazepause';
 
 const OFFSCREEN_PATH = '/offscreen.html';
 const OFFSCREEN_URL = browser.runtime.getURL(OFFSCREEN_PATH);
@@ -44,7 +50,8 @@ async function ensureOffscreenDocument() {
 async function startCamera(): Promise<CameraState> {
   if (!(await getSettings()).enabled) return { status: 'off', error: 'disabled' };
   await ensureOffscreenDocument();
-  return (await send({ type: 'gp:offscreen-start' })) as CameraState;
+  const config = attentionConfigFor(await getCalibration());
+  return (await send({ type: 'gp:offscreen-start', config })) as CameraState;
 }
 
 async function stopCamera(): Promise<CameraState> {
@@ -82,6 +89,23 @@ async function forwardAttention(update: AttentionUpdate) {
   await browser.tabs.sendMessage(targetTab, { type: 'gp:attention', update } satisfies Message).catch(() => {});
 }
 
+// ---------- On/off (M5) ----------
+
+function updateBadge(s: Settings) {
+  void browser.action.setBadgeText({ text: s.enabled ? '' : 'off' });
+  void browser.action.setBadgeBackgroundColor({ color: '#777777' });
+}
+
+/** Keyboard shortcut: flip GazePause on/off. Turning it on also starts the camera. */
+async function toggleEnabled() {
+  const { enabled } = await updateSettings({ enabled: !(await getSettings()).enabled });
+  if (enabled) {
+    const state = await startCamera().catch(() => null);
+    if (state) void sendQuiet(send, { type: 'gp:camera-state', state });
+  }
+  // Turning off stops the camera via watchSettings below.
+}
+
 export default defineBackground(() => {
   browser.runtime.onInstalled.addListener(async ({ reason }) => {
     // Re-saving normalizes any old/partial settings from a previous version.
@@ -95,7 +119,20 @@ export default defineBackground(() => {
 
   // Turning GazePause off releases the camera.
   watchSettings((s) => {
+    updateBadge(s);
     if (!s.enabled) void stopCamera();
+  });
+  void getSettings().then(updateBadge);
+
+  browser.commands.onCommand.addListener((command) => {
+    if (command === TOGGLE_COMMAND) void toggleEnabled();
+  });
+
+  // New or cleared calibration: hand the new classifier config to the running tracker.
+  watchCalibration(async (cal) => {
+    if (await hasOffscreenDocument()) {
+      void sendQuiet(send, { type: 'gp:attention-config', config: attentionConfigFor(cal) });
+    }
   });
 
   // Which tab gets attention updates: the active tab of the last-focused window, if it's

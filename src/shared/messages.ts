@@ -1,4 +1,4 @@
-import type { AttentionResult, AwayReason, FaceFeatures } from './attention';
+import type { AttentionConfig, AttentionResult, AwayReason, FaceFeatures } from './attention';
 import type { PlayerSnapshot } from './playback';
 
 /**
@@ -15,6 +15,10 @@ import type { PlayerSnapshot } from './playback';
  * Added in M3:
  *   background ──gp:attention──▶ YouTube tab (attention result for each frame, forwarded)
  *   popup ──gp:player-command──▶ YouTube tab (manual pause/play/rewind for testing)
+ *
+ * Added in M5:
+ *   background ──gp:offscreen-start {config}, gp:attention-config──▶ offscreen (calibrated
+ *   classifier settings; the offscreen document can't read extension storage itself)
  */
 
 // ---------- Camera state ----------
@@ -99,7 +103,19 @@ export interface CameraCommandMessage {
 
 /** Background → offscreen. Response: CameraState. */
 export interface OffscreenCommandMessage {
-  type: 'gp:offscreen-start' | 'gp:offscreen-stop' | 'gp:offscreen-status';
+  type: 'gp:offscreen-stop' | 'gp:offscreen-status';
+}
+
+/** Background → offscreen: start the camera with this classifier config. Response: CameraState. */
+export interface OffscreenStartMessage {
+  type: 'gp:offscreen-start';
+  config: AttentionConfig;
+}
+
+/** Background → offscreen: calibration changed, use this classifier config from now on. */
+export interface AttentionConfigMessage {
+  type: 'gp:attention-config';
+  config: AttentionConfig;
 }
 
 /** Broadcast whenever the camera state changes. */
@@ -123,6 +139,8 @@ export type Message =
   | PingMessage
   | CameraCommandMessage
   | OffscreenCommandMessage
+  | OffscreenStartMessage
+  | AttentionConfigMessage
   | CameraStateMessage
   | FaceFrameMessage
   | PreviewHeartbeatMessage

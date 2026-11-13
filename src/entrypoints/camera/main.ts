@@ -8,12 +8,23 @@ import {
   type FaceFrame,
   type Message,
 } from '@/shared/messages';
-import { DEFAULT_ATTENTION_CONFIG, type AwayReason } from '@/shared/attention';
+import { type AttentionConfig, type AwayReason } from '@/shared/attention';
+import {
+  attentionConfigFor,
+  clearCalibration,
+  describeCalibration,
+  getCalibration,
+  saveCalibration,
+  watchCalibration,
+  type Calibration,
+} from '@/shared/calibration';
+import { CalibrationRun } from './calibrate';
 
 /**
  * Camera page: (1) asks for camera permission on the extension's origin, which the hidden
  * offscreen document then reuses, and (2) shows a live preview with the tracker's landmarks
- * drawn on top, for checking that the M1 pipeline works.
+ * drawn on top, for checking that the M1 pipeline works, (3) runs calibration (M5), and
+ * (4) shows the attention classifier's live readout (M2).
  */
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -55,6 +66,7 @@ function showPermission(state: PermissionState) {
   allowBtn.hidden = state !== 'prompt';
   permissionHelp.hidden = state !== 'denied';
   previewCard.hidden = state !== 'granted';
+  calibCard.hidden = state !== 'granted';
   permissionText.textContent =
     state === 'granted'
       ? '✓ Camera access granted.'
@@ -86,6 +98,9 @@ let cameraState: CameraState = { status: 'off' };
 
 function renderState(s: CameraState) {
   cameraState = s;
+  if (activeRun) {
+    activeRun.setReady(s.status === 'running', s.status === 'error' ? describeCameraState(s) : '');
+  }
   trackingStatus.textContent = describeCameraState(s);
   trackingStatus.dataset.state = s.status;
   const busy = s.status === 'starting';
@@ -137,6 +152,7 @@ function clearOverlay() {
 
 function onFrame(f: FaceFrame) {
   if (cameraState.status !== 'running') renderState({ status: 'running' });
+  activeRun?.onFrame(f);
   setStats(f);
 
   if (canvas.width !== f.width || canvas.height !== f.height) {
@@ -216,7 +232,7 @@ function renderAttention(f: FaceFrame | null) {
  * moves the dot left. The rectangle is the on-screen region from the classifier config.
  */
 function drawGazePlot(f: FaceFrame) {
-  const cfg = DEFAULT_ATTENTION_CONFIG;
+  const cfg = attentionCfg;
   const W = plot.width, H = plot.height;
   const RANGE_YAW = 60, RANGE_PITCH = 50; // degrees shown from centre to edge
   const px = (yaw: number) => W / 2 - (yaw / RANGE_YAW) * (W / 2); // + yaw = left
@@ -237,6 +253,25 @@ function drawGazePlot(f: FaceFrame) {
   const x0 = px(cfg.yawLimit), x1 = px(-cfg.yawLimit);
   const y0 = py(cfg.pitchUpLimit), y1 = py(cfg.pitchDownLimit);
   plotCtx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+  // Measured screen (calibration, before the margin), dashed.
+  if (calibration) {
+    const m = calibration.measured;
+    plotCtx.setLineDash([4, 4]);
+    plotCtx.lineWidth = 1;
+    const sx0 = px(m.left), sx1 = px(-m.right), sy0 = py(m.up), sy1 = py(-m.down);
+    plotCtx.strokeRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
+    plotCtx.setLineDash([]);
+    // Where each corner dot actually measured.
+    plotCtx.strokeStyle = style.getPropertyValue('--fg');
+    plotCtx.lineWidth = 1.5;
+    for (const p of Object.values(calibration.corners ?? {})) {
+      const cx = px(p.yaw), cy = py(p.pitch);
+      plotCtx.beginPath();
+      plotCtx.moveTo(cx - 4, cy - 4); plotCtx.lineTo(cx + 4, cy + 4);
+      plotCtx.moveTo(cx + 4, cy - 4); plotCtx.lineTo(cx - 4, cy + 4);
+      plotCtx.stroke();
+    }
+  }
 
   if (!f.features.faceFound) return;
   const clampX = (x: number) => Math.min(W - 4, Math.max(4, x));
@@ -259,6 +294,103 @@ function setStats(f: FaceFrame | null) {
   $('stat-fps').textContent = f ? `${f.fps.toFixed(1)} fps` : '—';
   $('stat-ms').textContent = f ? `${f.inferenceMs.toFixed(1)} ms` : '—';
   $('stat-size').textContent = f ? `${f.width}×${f.height}` : '—';
+}
+
+// ---------- Calibration (M5) ----------
+
+const calibCard = $<HTMLElement>('calib-card');
+const calibStage = $<HTMLElement>('calib-stage');
+const calibStartBtn = $<HTMLButtonElement>('calib-start');
+const calibResetBtn = $<HTMLButtonElement>('calib-reset');
+const calibErrorEl = $<HTMLElement>('calib-error');
+const calibWarningsEl = $<HTMLElement>('calib-warnings');
+
+let calibration: Calibration | null = null;
+let attentionCfg: AttentionConfig = attentionConfigFor(null);
+let activeRun: CalibrationRun | null = null;
+
+function renderCalibration(cal: Calibration | null) {
+  calibration = cal;
+  attentionCfg = attentionConfigFor(cal);
+  const status = $('calib-status');
+  status.textContent = describeCalibration(cal);
+  status.dataset.state = cal ? 'ok' : '';
+  calibStartBtn.textContent = cal ? 'Recalibrate' : 'Calibrate';
+  calibResetBtn.hidden = !cal;
+  $('calib-result').hidden = !cal;
+  if (!cal) return;
+  const m = cal.measured;
+  $('c-neutral').textContent = `yaw ${deg(cal.neutralYaw)}, pitch ${deg(cal.neutralPitch)}`;
+  $('c-measured').textContent = `${m.left}° left · ${m.right}° right · ${m.up}° up · ${m.down}° down`;
+  $('c-box').textContent = `±${cal.yawLimit}° wide · +${cal.pitchUpLimit}° / ${cal.pitchDownLimit}° tall`;
+  $('c-spread').textContent = `${cal.centerSpread}° wobble`;
+  $('c-closed').textContent = (cal.closedThreshold ?? attentionCfg.closedThreshold).toFixed(2);
+}
+
+function showCalibMessages(warnings: string[], error: string | null) {
+  calibWarningsEl.replaceChildren(
+    ...warnings.map((w) => Object.assign(document.createElement('li'), { textContent: w })),
+  );
+  calibErrorEl.hidden = !error;
+  calibErrorEl.textContent = error ?? '';
+}
+
+async function startCalibration() {
+  if (activeRun) return;
+  showCalibMessages([], null);
+  calibStage.hidden = false;
+  // Fullscreen so the corner dots are the real screen corners. Needs the click's user gesture,
+  // so it happens before any await. If it's refused, the page area is used instead.
+  await calibStage.requestFullscreen().catch(() => {});
+
+  const run = new CalibrationRun(calibStage, attentionCfg);
+  activeRun = run;
+  run.setReady(cameraState.status === 'running');
+  const onFullscreenExit = () => {
+    if (!document.fullscreenElement) run.cancel();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') run.cancel();
+  };
+  document.addEventListener('fullscreenchange', onFullscreenExit);
+  document.addEventListener('keydown', onKey);
+
+  // Calibration needs the tracker running.
+  if (cameraState.status !== 'running') {
+    const res = (await sendQuiet(send, { type: 'gp:camera-start' })) as CameraState | undefined;
+    if (res) renderState(res);
+  }
+
+  const result = await run.run();
+
+  document.removeEventListener('fullscreenchange', onFullscreenExit);
+  document.removeEventListener('keydown', onKey);
+  activeRun = null;
+  if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+  calibStage.hidden = true;
+
+  if (result.ok) {
+    await saveCalibration(result.calibration);
+    renderCalibration(result.calibration);
+    showCalibMessages(result.warnings, null);
+  } else {
+    showCalibMessages([], result.error);
+  }
+}
+
+calibStartBtn.addEventListener('click', () => void startCalibration());
+calibResetBtn.addEventListener('click', async () => {
+  await clearCalibration();
+  renderCalibration(null);
+  showCalibMessages([], null);
+});
+watchCalibration(renderCalibration);
+void getCalibration().then(renderCalibration);
+
+// Opened from the popup's "Calibrate" link: point at the calibration card.
+if (location.hash === '#calibrate') {
+  calibCard.classList.add('highlight');
+  setTimeout(() => calibCard.scrollIntoView({ behavior: 'smooth', block: 'center' }), 300);
 }
 
 // ---------- Init ----------

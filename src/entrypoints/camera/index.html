@@ -17,7 +17,8 @@
       </header>
 
       <section id="welcome" class="card welcome" hidden>
-        <strong>Welcome!</strong> First, allow camera access below. You only need to do this once.
+        <strong>Welcome!</strong> Three quick steps: allow camera access, start tracking, then
+        calibrate (about 10 seconds). You only need to do this once.
       </section>
 
       <!-- Step 1: permission -->
@@ -57,10 +58,38 @@
         </p>
       </section>
 
-      <!-- Step 3: attention debug readout (M2) -->
+      <!-- Step 3: calibration (M5) -->
+      <section class="card" id="calib-card" hidden>
+        <div class="row">
+          <h2>3 · Calibration</h2>
+          <span class="pill" id="calib-status">—</span>
+        </div>
+        <p class="help">
+          Teaches GazePause where your screen is: look at 5 dots (the centre and the four corners)
+          for about 10 seconds in total. Sit the way you normally watch videos. Calibrate again if
+          you move the camera, switch screens or sit somewhere else.
+        </p>
+        <table class="numbers calib-result" id="calib-result" hidden>
+          <tbody>
+            <tr><th>Watching the centre (vs. straight at the camera)</th><td id="c-neutral">—</td></tr>
+            <tr><th>Your screen edges, from the centre</th><td id="c-measured">—</td></tr>
+            <tr><th>On-screen box (edges + 5° margin)</th><td id="c-box">—</td></tr>
+            <tr><th>Steadiness at the centre dot</th><td id="c-spread">—</td></tr>
+            <tr><th>Eyes count as closed above</th><td id="c-closed">—</td></tr>
+          </tbody>
+        </table>
+        <ul class="warnings" id="calib-warnings"></ul>
+        <p class="error" id="calib-error" hidden></p>
+        <div class="actions">
+          <button id="calib-start" type="button">Calibrate</button>
+          <button id="calib-reset" type="button" class="secondary" hidden>Use defaults</button>
+        </div>
+      </section>
+
+      <!-- Step 4: attention debug readout (M2) -->
       <section class="card" id="attention-card" hidden>
         <div class="row">
-          <h2>3 · Attention</h2>
+          <h2>4 · Attention</h2>
           <span class="verdict" id="verdict" data-state="unknown">—</span>
         </div>
         <p class="help" id="verdict-reason">&nbsp;</p>
@@ -69,8 +98,9 @@
           <figure>
             <canvas id="gaze-plot" width="300" height="240"></canvas>
             <figcaption>
-              Where you're looking (head + eyes), as you see it. The box is the "on screen"
-              area. <span class="dot gaze"></span> gaze · <span class="dot head"></span> head only
+              Where you're looking (head + eyes), as you see it. The solid box is the "on screen"
+              area; after calibration the dashed box is your measured screen and the × marks are the four corner dots.
+              <span class="dot gaze"></span> gaze · <span class="dot head"></span> head only
             </figcaption>
           </figure>
 
@@ -94,6 +124,22 @@
         </p>
       </section>
     </main>
+
+    <!-- Fullscreen calibration routine (M5) -->
+    <div class="calib-stage" id="calib-stage" hidden>
+      <div class="calib-intro">
+        <h2>Calibration</h2>
+        <p>
+          Sit the way you normally watch videos. A dot appears in the centre, then in each corner
+          of the screen. Look at each dot until its ring fills up. Move your eyes and head
+          naturally.
+        </p>
+        <button class="calib-begin" type="button">Begin</button>
+        <p class="help">Space to begin · Esc to cancel</p>
+      </div>
+      <div class="calib-dot" hidden></div>
+      <p class="calib-msg"></p>
+    </div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

@@ -5,6 +5,7 @@ import {
   resetSettings,
   rewindAmount,
   updateSettings,
+  watchSettings,
   type Settings,
 } from '@/shared/settings';
 import {
@@ -17,6 +18,7 @@ import {
   type PlayerCommand,
 } from '@/shared/messages';
 import { formatTime, isYouTubeUrl, type PlayerSnapshot } from '@/shared/playback';
+import { describeCalibration, getCalibration } from '@/shared/calibration';
 
 type NumericKey = keyof typeof RANGES;
 const NUMERIC_KEYS = Object.keys(RANGES) as NumericKey[];
@@ -133,8 +135,8 @@ function renderCamera(s: CameraState) {
       : 'Start';
 }
 
-function openCameraPage() {
-  void browser.tabs.create({ url: browser.runtime.getURL('/camera.html') });
+function openCameraPage(hash = '') {
+  void browser.tabs.create({ url: browser.runtime.getURL('/camera.html') + hash });
   window.close();
 }
 
@@ -152,6 +154,32 @@ cameraToggleEl.addEventListener('click', async () => {
 $('open-camera-page').addEventListener('click', (e) => {
   e.preventDefault();
   openCameraPage();
+});
+
+// ---------- Calibration + shortcut (M5) ----------
+
+async function renderCalibration() {
+  const cal = await getCalibration();
+  const el = $('calib-status');
+  el.textContent = cal ? `✓ ${describeCalibration(cal)}` : 'Not calibrated: using defaults';
+  el.dataset.state = cal ? 'ok' : 'none';
+  $('calibrate-link').textContent = cal ? 'Recalibrate' : 'Calibrate';
+}
+
+$('calibrate-link').addEventListener('click', (e) => {
+  e.preventDefault();
+  openCameraPage('#calibrate');
+});
+
+async function renderShortcut() {
+  const cmd = (await browser.commands.getAll()).find((c) => c.name === 'toggle-gazepause');
+  $('shortcut').textContent = cmd?.shortcut || 'not set';
+}
+
+$('change-shortcut').addEventListener('click', (e) => {
+  e.preventDefault();
+  void browser.tabs.create({ url: 'chrome://extensions/shortcuts' });
+  window.close();
 });
 
 browser.runtime.onMessage.addListener((msg: unknown) => {
@@ -180,7 +208,8 @@ async function init() {
   $<HTMLButtonElement>('reset').addEventListener('click', async () => render(await resetSettings()));
 
   render(await getSettings());
-  await Promise.all([checkActiveTab(), refreshCamera()]);
+  watchSettings(render); // e.g. toggled with the keyboard shortcut while the popup is open
+  await Promise.all([checkActiveTab(), refreshCamera(), renderCalibration(), renderShortcut()]);
   // Keep the player line (time, paused/playing) fresh while the popup is open.
   setInterval(() => void checkActiveTab(), 1000);
 }
