@@ -76,6 +76,7 @@
             <tr><th>On-screen box (edges + 5° margin)</th><td id="c-box">—</td></tr>
             <tr><th>Steadiness at the centre dot</th><td id="c-spread">—</td></tr>
             <tr><th>Eyes count as closed above</th><td id="c-closed">—</td></tr>
+            <tr><th>Eye gains (degrees per unit of eye movement)</th><td id="c-gains">—</td></tr>
           </tbody>
         </table>
         <ul class="warnings" id="calib-warnings"></ul>
@@ -83,6 +84,9 @@
         <div class="actions">
           <button id="calib-start" type="button">Calibrate</button>
           <button id="calib-reset" type="button" class="secondary" hidden>Use defaults</button>
+          <label class="two-step" title="Step 1: eyes only. Step 2: head only. Fits how much your eye movement is worth in degrees.">
+            <input type="checkbox" id="calib-two-step" /> Two-step (also fits your eye gains, ~25 s)
+          </label>
         </div>
       </section>
 

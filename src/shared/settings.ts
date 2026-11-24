@@ -17,7 +17,14 @@ export interface Settings {
   showOverlay: boolean;
   /** Show the developer debug panel on YouTube (player + attention state). */
   debugPanel: boolean;
+  /** Show a live camera + tracking preview on YouTube (developer/demo feature). */
+  trackingPreview: boolean;
+  /** Which corner of the screen the tracking preview sits in. */
+  previewPosition: PreviewPosition;
 }
+
+export type PreviewPosition = 'top-right' | 'bottom-right';
+export const PREVIEW_POSITIONS: readonly PreviewPosition[] = ['top-right', 'bottom-right'];
 
 export const DEFAULT_SETTINGS: Settings = {
   enabled: true,
@@ -26,6 +33,8 @@ export const DEFAULT_SETTINGS: Settings = {
   resumeDelay: 0.3,
   showOverlay: true,
   debugPanel: true,
+  trackingPreview: false,
+  previewPosition: 'bottom-right',
 };
 
 /** Allowed range and slider step for each numeric setting. */
@@ -58,6 +67,10 @@ export function normalizeSettings(raw: unknown): Settings {
     resumeDelay: clampNumber(r.resumeDelay ?? DEFAULT_SETTINGS.resumeDelay, 'resumeDelay'),
     showOverlay: typeof r.showOverlay === 'boolean' ? r.showOverlay : DEFAULT_SETTINGS.showOverlay,
     debugPanel: typeof r.debugPanel === 'boolean' ? r.debugPanel : DEFAULT_SETTINGS.debugPanel,
+    trackingPreview: typeof r.trackingPreview === 'boolean' ? r.trackingPreview : DEFAULT_SETTINGS.trackingPreview,
+    previewPosition: PREVIEW_POSITIONS.includes(r.previewPosition as PreviewPosition)
+      ? (r.previewPosition as PreviewPosition)
+      : DEFAULT_SETTINGS.previewPosition,
   };
 }
 

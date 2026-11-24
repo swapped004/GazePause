@@ -139,7 +139,7 @@ code { font-size: 12px; }
   border: 1px solid var(--border); color: var(--muted);
 }
 .pill[data-state='ok'] { color: var(--ok); border-color: var(--ok); }
-.actions { display: flex; gap: 8px; margin-top: 10px; }
+.actions { display: flex; gap: 8px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
 button.secondary { background: transparent; color: var(--fg); border-color: var(--border); }
 .calib-result { margin: 8px 0; }
 .calib-result th { width: 60%; }
@@ -154,7 +154,7 @@ button.secondary { background: transparent; color: var(--fg); border-color: var(
 .calib-stage[hidden] { display: none; }
 .calib-intro {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  max-width: 480px; padding: 0 16px; text-align: center;
+  max-width: 560px; padding: 0 16px; text-align: center;
 }
 .calib-intro h2 { font-size: 22px; margin-bottom: 8px; }
 .calib-intro button { font-size: 16px; padding: 8px 24px; margin-top: 8px; }
@@ -168,6 +168,8 @@ button.secondary { background: transparent; color: var(--fg); border-color: var(
   content: ''; position: absolute; inset: 15px; border-radius: 50%; background: var(--fg);
 }
 .calib-dot[hidden] { display: none; }
+.two-step { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin-left: auto; }
+.calib-msg.hint { color: var(--warn); font-weight: 600; }
 .calib-msg {
   position: absolute; left: 50%; top: calc(50% + 48px); transform: translateX(-50%);
   margin: 0; color: var(--muted); font-size: 14px; white-space: nowrap;

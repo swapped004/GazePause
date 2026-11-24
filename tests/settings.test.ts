@@ -28,6 +28,15 @@ describe('normalizeSettings', () => {
     expect(s.resumeDelay).toBe(0.1);
   });
 
+  it('validates the tracking preview options', () => {
+    expect(normalizeSettings({ trackingPreview: true, previewPosition: 'top-right' })).toMatchObject({
+      trackingPreview: true,
+      previewPosition: 'top-right',
+    });
+    expect(normalizeSettings({ previewPosition: 'middle' }).previewPosition).toBe('bottom-right');
+    expect(DEFAULT_SETTINGS.trackingPreview).toBe(false);
+  });
+
   it('rounds away floating-point noise', () => {
     expect(normalizeSettings({ lookAwayThreshold: 1.2000000001 }).lookAwayThreshold).toBe(1.2);
   });

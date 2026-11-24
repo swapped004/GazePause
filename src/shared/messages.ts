@@ -64,6 +64,20 @@ export interface FaceFrame {
    * Only included while a preview page is open (see gp:preview-heartbeat) to keep messages small.
    */
   landmarks?: number[];
+  /**
+   * Small JPEG of the camera frame plus face contours, for the on-YouTube tracking preview
+   * (M5+, developer/demo feature). Only included while that preview is switched on.
+   */
+  preview?: PreviewImage;
+}
+
+export interface PreviewImage {
+  /** data:image/jpeg URL, ~320 px wide, not mirrored. */
+  image: string;
+  /** Face outline, eyes, eyebrows, lips as flat line segments [x1, y1, x2, y2, …], normalized 0–1. */
+  outline: number[];
+  /** Iris outlines, same format. */
+  irises: number[];
 }
 
 // ---------- Message types ----------
@@ -130,9 +144,19 @@ export interface FaceFrameMessage {
   frame: FaceFrame;
 }
 
-/** Sent ~1/s by the camera page while it is open, so the offscreen doc includes landmarks. */
+/**
+ * Sent ~1/s by whoever is showing a preview, so the offscreen doc includes extra data:
+ * the camera page asks for landmarks; the YouTube tracking preview asks for `video` (image + contours).
+ */
 export interface PreviewHeartbeatMessage {
   type: 'gp:preview-heartbeat';
+  video?: boolean;
+}
+
+/** Background → YouTube tab: a frame for the tracking preview (only while it's switched on). */
+export interface PreviewFrameMessage {
+  type: 'gp:preview-frame';
+  frame: FaceFrame;
 }
 
 export type Message =
@@ -144,6 +168,7 @@ export type Message =
   | CameraStateMessage
   | FaceFrameMessage
   | PreviewHeartbeatMessage
+  | PreviewFrameMessage
   | AttentionMessage
   | PlayerCommandMessage;
 

@@ -1,5 +1,5 @@
 import { storage } from 'wxt/utils/storage';
-import { DEFAULT_ATTENTION_CONFIG, type AttentionConfig } from './attention';
+import { DEFAULT_ATTENTION_CONFIG, rawGaze, type AttentionConfig, type FaceFeatures } from './attention';
 
 /**
  * Calibration (M5): fits the attention classifier to this person, camera and screen.
@@ -15,6 +15,13 @@ import { DEFAULT_ATTENTION_CONFIG, type AttentionConfig } from './attention';
  *   - eyes     = how closed the eyes look at each dot. Looking at the bottom of a laptop
  *                screen (camera on top) lowers the eyelids, which the tracker reads as "half
  *                closed"; the eyes-closed threshold is put above that so it isn't "away".
+ *
+ * Two-step mode (optional) also fits the *eye gains* (how many degrees one unit of eye
+ * movement is worth, default 30° / 25°). Step 1: keep the head still and look at the 5 dots with
+ * the eyes only. Step 2: point the head at the 4 corners and keep the eyes centred. Each corner is
+ * the same place both times, so the gaze must be equal:
+ *     head₁ + g·eye₁ = head₂ + g·eye₂   ⇒   g = (head₂ − head₁) / (eye₁ − eye₂)
+ * fitted by least squares over the corners, separately for yaw and pitch (see fitEyeGain()).
  *
  * Medians are used everywhere so a few bad frames (a blink, a glance) don't skew the result.
  * Pure functions here; storage helpers at the bottom.
@@ -41,6 +48,20 @@ export interface GazeSample {
 
 export type CalibrationSamples = Partial<Record<CalibrationTarget, GazeSample[]>>;
 
+/** One frame's raw tracker features (the gaze is computed later, once the gains are known). */
+export type FeatureSample = Pick<FaceFeatures, 'headYaw' | 'headPitch' | 'eyeX' | 'eyeY' | 'eyeClosed'>;
+export type FeatureSamples = Partial<Record<CalibrationTarget, FeatureSample[]>>;
+
+/** Result of fitting one eye gain (two-step mode). */
+export interface GainFit {
+  /** Degrees per unit of eye movement that is now used. */
+  gain: number;
+  /** false = the fit was unreliable and the default gain is used instead. */
+  fitted: boolean;
+  /** RMS disagreement between the two steps after the fit, in degrees (lower = better). */
+  residualDeg: number;
+}
+
 export interface Calibration {
   version: 1;
   /** Gaze at the screen centre (subtracted from every frame). */
@@ -57,6 +78,10 @@ export interface Calibration {
   corners?: Partial<Record<CalibrationTarget, { yaw: number; pitch: number }>>;
   /** Personal eyes-closed threshold (see header). Missing = default. */
   closedThreshold?: number;
+  /** 'two-step' = eye gains were fitted too. Missing = one-step. */
+  mode?: 'one-step' | 'two-step';
+  /** Fitted eye gains (two-step mode only). Missing = defaults. */
+  eyeGains?: { yaw: GainFit; pitch: GainFit };
   /** How much the gaze wobbled while looking at the centre (degrees, median absolute deviation). */
   centerSpread: number;
   /** Date.now() when it was made. */
@@ -79,6 +104,13 @@ export const CALIBRATION_RULES = {
   /** Eyes-closed threshold = (most closed-looking dot) + this, within [default, max]. */
   closedMargin: 0.2,
   closedMax: 0.85,
+  /** Fitted eye gains are kept within this range (degrees per unit); outside = unreliable. */
+  eyeGain: { min: 12, max: 70 },
+  /**
+   * The two steps must differ by at least this much eye movement (RMS over the corners, in
+   * blendshape units) for a gain to be fitted. Otherwise both steps were done the same way.
+   */
+  minEyeDifference: 0.12,
 } as const;
 
 export type CalibrationOutcome =
@@ -101,7 +133,17 @@ function mad(values: number[]): number {
 const clamp = (v: number, { min, max }: { min: number; max: number }) => Math.min(max, Math.max(min, v));
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
-export function computeCalibration(samples: CalibrationSamples, now = Date.now()): CalibrationOutcome {
+/**
+ * @param samples gaze samples for all 5 dots (the only ones in one-step mode; the eyes-only
+ *                step in two-step mode).
+ * @param extra   two-step mode: the head-turn step's samples for the corners. Each box edge then
+ *                covers the more extreme of both steps, so both ways of looking are "on screen".
+ */
+export function computeCalibration(
+  samples: CalibrationSamples,
+  now = Date.now(),
+  extra: CalibrationSamples = {},
+): CalibrationOutcome {
   const R = CALIBRATION_RULES;
 
   for (const t of CALIBRATION_TARGETS) {
@@ -121,13 +163,19 @@ export function computeCalibration(samples: CalibrationSamples, now = Date.now()
   const c = at('center');
   const tl = at('top-left'), tr = at('top-right'), br = at('bottom-right'), bl = at('bottom-left');
 
+  // All measured positions of each corner (one per step).
+  const med = (s: GazeSample[]) => ({ yaw: median(s.map((p) => p.yaw)), pitch: median(s.map((p) => p.pitch)) });
+  const all = (id: CalibrationTarget) => [at(id), ...((extra[id]?.length ?? 0) >= R.minSamples ? [med(extra[id]!)] : [])];
+  const yaws = (...ids: CalibrationTarget[]) => ids.flatMap((id) => all(id).map((p) => p.yaw));
+  const pitches = (...ids: CalibrationTarget[]) => ids.flatMap((id) => all(id).map((p) => p.pitch));
+
   // Distance of each screen edge from the centre (positive = in the expected direction),
-  // using the more extreme corner of each edge so both corners end up inside the box.
+  // using the most extreme corner of each edge so every corner ends up inside the box.
   const measured = {
-    left: Math.max(tl.yaw, bl.yaw) - c.yaw,
-    right: c.yaw - Math.min(tr.yaw, br.yaw),
-    up: Math.max(tl.pitch, tr.pitch) - c.pitch,
-    down: c.pitch - Math.min(bl.pitch, br.pitch),
+    left: Math.max(...yaws('top-left', 'bottom-left')) - c.yaw,
+    right: c.yaw - Math.min(...yaws('top-right', 'bottom-right')),
+    up: Math.max(...pitches('top-left', 'top-right')) - c.pitch,
+    down: c.pitch - Math.min(...pitches('bottom-left', 'bottom-right')),
   };
   // Reversal is judged on the averages (is the left side to the left at all?).
   const reversedYaw = (tl.yaw + bl.yaw) / 2 < c.yaw && (tr.yaw + br.yaw) / 2 > c.yaw;
@@ -158,7 +206,7 @@ export function computeCalibration(samples: CalibrationSamples, now = Date.now()
   // Eyes-closed threshold: above how closed the eyes look at the most "closed-looking" dot.
   let closedThreshold: number | undefined;
   const closedMedians = CALIBRATION_TARGETS.map((t) =>
-    median(samples[t.id]!.flatMap((p) => (p.closed === undefined ? [] : [p.closed]))),
+    median([...samples[t.id]!, ...(extra[t.id] ?? [])].flatMap((p) => (p.closed === undefined ? [] : [p.closed]))),
   ).filter(Number.isFinite);
   if (closedMedians.length === CALIBRATION_TARGETS.length) {
     closedThreshold = Math.round(
@@ -201,6 +249,95 @@ export function computeCalibration(samples: CalibrationSamples, now = Date.now()
   };
 }
 
+const CORNERS: CalibrationTarget[] = ['top-left', 'top-right', 'bottom-right', 'bottom-left'];
+
+/** Gaze samples from feature samples, with the given eye gains. */
+export function toGaze(samples: FeatureSamples, gains: { yaw: number; pitch: number }): CalibrationSamples {
+  const out: CalibrationSamples = {};
+  for (const [id, list] of Object.entries(samples) as [CalibrationTarget, FeatureSample[]][]) {
+    out[id] = list.map((f) => ({
+      ...rawGaze({ ...f, faceFound: true, headRoll: 0 }, { eyeYawGain: gains.yaw, eyePitchGain: gains.pitch }),
+      closed: f.eyeClosed,
+    }));
+  }
+  return out;
+}
+
+/**
+ * Least-squares eye gain for one axis from the two steps.
+ * For corner i: Δhead_i = head₂ − head₁ and Δeye_i = eye₁ − eye₂; the gain g minimises
+ * Σ (Δhead_i − g·Δeye_i)², i.e. g = Σ Δhead·Δeye / Σ Δeye².
+ */
+export function fitEyeGain(dHead: number[], dEye: number[], fallback: number): GainFit {
+  const R = CALIBRATION_RULES;
+  const n = dHead.length;
+  const sxy = dHead.reduce((acc, h, i) => acc + h * dEye[i]!, 0);
+  const sxx = dEye.reduce((acc, e) => acc + e * e, 0);
+  const rmsEye = Math.sqrt(sxx / Math.max(1, n));
+  const residual = (g: number) =>
+    Math.sqrt(dHead.reduce((acc, h, i) => acc + (h - g * dEye[i]!) ** 2, 0) / Math.max(1, n));
+  const g = sxx > 0 ? sxy / sxx : NaN;
+  const ok = rmsEye >= R.minEyeDifference && Number.isFinite(g) && g >= R.eyeGain.min && g <= R.eyeGain.max;
+  const gain = ok ? g : fallback;
+  return { gain: round1(gain), fitted: ok, residualDeg: round1(residual(gain)) };
+}
+
+/**
+ * Two-step calibration: fit the eye gains from both steps, then build the box as usual from
+ * gaze computed with those gains (both steps' corners included).
+ * @param eyesStep step 1 (head still, eyes move): all 5 dots
+ * @param headStep step 2 (head turns, eyes centred): the 4 corners
+ */
+export function computeTwoStepCalibration(
+  eyesStep: FeatureSamples,
+  headStep: FeatureSamples,
+  now = Date.now(),
+): CalibrationOutcome {
+  const R = CALIBRATION_RULES;
+  for (const t of CALIBRATION_TARGETS) {
+    if ((eyesStep[t.id]?.length ?? 0) < R.minSamples) {
+      return { ok: false, target: t.id, error: `Step 1: couldn't see your face well enough at ${t.label}. Try again.` };
+    }
+  }
+  for (const t of CALIBRATION_TARGETS.filter((x) => x.id !== 'center')) {
+    if ((headStep[t.id]?.length ?? 0) < R.minSamples) {
+      return { ok: false, target: t.id, error: `Step 2: couldn't see your face well enough at ${t.label}. Try again.` };
+    }
+  }
+
+  const m = (list: FeatureSample[], k: keyof FeatureSample) => median(list.map((f) => f[k]));
+  const dHeadYaw: number[] = [], dEyeX: number[] = [], dHeadPitch: number[] = [], dEyeY: number[] = [];
+  for (const id of CORNERS) {
+    const a = eyesStep[id]!, b = headStep[id]!;
+    dHeadYaw.push(m(b, 'headYaw') - m(a, 'headYaw'));
+    dEyeX.push(m(a, 'eyeX') - m(b, 'eyeX'));
+    dHeadPitch.push(m(b, 'headPitch') - m(a, 'headPitch'));
+    dEyeY.push(m(a, 'eyeY') - m(b, 'eyeY'));
+  }
+  const yaw = fitEyeGain(dHeadYaw, dEyeX, DEFAULT_ATTENTION_CONFIG.eyeYawGain);
+  const pitch = fitEyeGain(dHeadPitch, dEyeY, DEFAULT_ATTENTION_CONFIG.eyePitchGain);
+
+  const gains = { yaw: yaw.gain, pitch: pitch.gain };
+  const res = computeCalibration(toGaze(eyesStep, gains), now, toGaze(headStep, gains));
+  if (!res.ok) return res;
+
+  const warnings = [...res.warnings];
+  const explain = (axis: string, fit: GainFit) => {
+    if (!fit.fitted) {
+      warnings.push(
+        `Couldn't fit the ${axis} eye gain (the two steps looked too similar, or the result was implausible), so the default is used. In step 1 move only your eyes; in step 2 turn your head and keep your eyes centred.`,
+      );
+    }
+  };
+  explain('left/right', yaw);
+  explain('up/down', pitch);
+  return {
+    ok: true,
+    warnings,
+    calibration: { ...res.calibration, mode: 'two-step', eyeGains: { yaw, pitch } },
+  };
+}
+
 /** The classifier config to use: defaults, with the calibrated neutral point and box if there is one. */
 export function attentionConfigFor(cal: Calibration | null): AttentionConfig {
   if (!cal) return { ...DEFAULT_ATTENTION_CONFIG };
@@ -212,6 +349,8 @@ export function attentionConfigFor(cal: Calibration | null): AttentionConfig {
     pitchUpLimit: cal.pitchUpLimit,
     pitchDownLimit: cal.pitchDownLimit,
     closedThreshold: cal.closedThreshold ?? DEFAULT_ATTENTION_CONFIG.closedThreshold,
+    eyeYawGain: cal.eyeGains?.yaw.gain ?? DEFAULT_ATTENTION_CONFIG.eyeYawGain,
+    eyePitchGain: cal.eyeGains?.pitch.gain ?? DEFAULT_ATTENTION_CONFIG.eyePitchGain,
   };
 }
 
@@ -231,8 +370,24 @@ export function normalizeCalibration(raw: unknown): Calibration | null {
     (r.yawLimit as number) > 0 &&
     (r.pitchUpLimit as number) > 0 &&
     (r.pitchDownLimit as number) < 0 &&
-    (r.closedThreshold === undefined || (finite(r.closedThreshold) && r.closedThreshold > 0 && r.closedThreshold < 1));
+    (r.closedThreshold === undefined || (finite(r.closedThreshold) && r.closedThreshold > 0 && r.closedThreshold < 1)) &&
+    (r.eyeGains === undefined || validGains(r.eyeGains));
   return ok ? (raw as Calibration) : null;
+}
+
+function validGains(g: unknown): boolean {
+  const R = CALIBRATION_RULES.eyeGain;
+  const fit = (f: unknown) => {
+    const x = f as Record<string, unknown> | undefined;
+    return (
+      !!x &&
+      typeof x.gain === 'number' && x.gain >= R.min && x.gain <= R.max &&
+      typeof x.fitted === 'boolean' &&
+      typeof x.residualDeg === 'number' && Number.isFinite(x.residualDeg)
+    );
+  };
+  const r = g as Record<string, unknown> | null;
+  return !!r && fit(r.yaw) && fit(r.pitch);
 }
 
 export function describeCalibration(cal: Calibration | null): string {

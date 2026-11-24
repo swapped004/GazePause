@@ -72,6 +72,9 @@ h1 { font-size: 16px; margin: 0; }
 .field small { color: var(--muted); }
 
 .check { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.check.sub { padding-left: 24px; color: var(--muted); }
+.check.sub[aria-disabled='true'] { opacity: 0.5; }
+select { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 1px 4px; }
 
 footer {
   margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px;

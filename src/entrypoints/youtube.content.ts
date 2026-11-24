@@ -7,6 +7,9 @@ import { GazeController, type ControllerView, type StepResult } from '@/shared/g
 import { YouTubePlayer } from '@/youtube/player';
 import { createDebugPanel } from '@/youtube/debugPanel';
 import { createOverlay } from '@/youtube/overlay';
+import { createTrackingPreview } from '@/youtube/trackingPreview';
+import { attentionConfigFor, getCalibration, watchCalibration } from '@/shared/calibration';
+import { sendQuiet } from '@/shared/messages';
 
 /** Attention updates older than this are treated as "no data" (camera off / tab not targeted). */
 const ATTENTION_STALE_MS = 1000;
@@ -32,6 +35,7 @@ export default defineContentScript({
 
     const panel = createDebugPanel();
     const overlay = createOverlay();
+    const preview = createTrackingPreview();
     const player = new YouTubePlayer(() => tick());
     const controller = new GazeController();
 
@@ -53,7 +57,25 @@ export default defineContentScript({
       overlay.attach(player.container());
       overlay.render(result.view, settings.showOverlay);
       renderPanel(snap);
+      preview.render({ stateLine: describeView(result.view) });
     }
+
+    // ---- Tracking preview (developer/demo) ----
+    function applyPreviewSettings() {
+      preview.setVisible(settings.trackingPreview);
+      preview.setPosition(settings.previewPosition);
+    }
+    const loadCalibration = (cal: Awaited<ReturnType<typeof getCalibration>>) =>
+      preview.setConfig(attentionConfigFor(cal), cal);
+    void getCalibration().then(loadCalibration);
+    const unwatchCalibration = watchCalibration(loadCalibration);
+    applyPreviewSettings();
+    // Ask the tracker for pictures while the preview is on and this tab is visible.
+    ctx.setInterval(() => {
+      if (settings.trackingPreview && document.visibilityState === 'visible') {
+        void sendQuiet((m) => browser.runtime.sendMessage(m), { type: 'gp:preview-heartbeat', video: true });
+      }
+    }, 1000);
 
     function applyActions({ actions, transition }: StepResult) {
       if (transition) console.log(`[GazePause] ${transition.from} → ${transition.to}`);
@@ -96,6 +118,7 @@ export default defineContentScript({
       // Feedback for the on/off switch (popup or keyboard shortcut), shown on the player.
       if (s.enabled !== settings.enabled) overlay.toast(s.enabled ? 'GazePause on' : 'GazePause off');
       settings = s;
+      applyPreviewSettings();
       tick();
     });
 
@@ -109,6 +132,10 @@ export default defineContentScript({
         case 'gp:attention':
           attention = msg.update;
           tick();
+          return;
+
+        case 'gp:preview-frame':
+          preview.frame(msg.frame);
           return;
 
         case 'gp:player-command': {
@@ -133,6 +160,8 @@ export default defineContentScript({
     // Clean up if the extension is reloaded/updated while the page stays open.
     ctx.onInvalidated(() => {
       unwatch();
+      unwatchCalibration();
+      preview.remove();
       window.removeEventListener('yt-navigate-finish', onNavigate);
       browser.runtime.onMessage.removeListener(onMessage);
       player.destroy();

@@ -2,7 +2,14 @@ import { defineBackground } from 'wxt/utils/define-background';
 import { browser, type Browser } from 'wxt/browser';
 import { getSettings, updateSettings, watchSettings, type Settings } from '@/shared/settings';
 import { attentionConfigFor, getCalibration, watchCalibration } from '@/shared/calibration';
-import { isMessage, sendQuiet, type AttentionUpdate, type CameraState, type Message } from '@/shared/messages';
+import {
+  isMessage,
+  sendQuiet,
+  type AttentionUpdate,
+  type CameraState,
+  type FaceFrame,
+  type Message,
+} from '@/shared/messages';
 import { isYouTubeUrl } from '@/shared/playback';
 
 /**
@@ -106,6 +113,12 @@ async function toggleEnabled() {
   // Turning off stops the camera via watchSettings below.
 }
 
+async function forwardPreview(frame: FaceFrame) {
+  if (targetTab === undefined) targetTab = await findTargetTab();
+  if (targetTab === null) return;
+  await browser.tabs.sendMessage(targetTab, { type: 'gp:preview-frame', frame } satisfies Message).catch(() => {});
+}
+
 export default defineBackground(() => {
   browser.runtime.onInstalled.addListener(async ({ reason }) => {
     // Re-saving normalizes any old/partial settings from a previous version.
@@ -155,6 +168,8 @@ export default defineBackground(() => {
         faceFound,
         sentAt: Date.now(),
       });
+      // Tracking preview on YouTube switched on: pass the picture along too.
+      if (msg.frame.preview) void forwardPreview({ ...msg.frame, landmarks: undefined });
       return;
     }
 

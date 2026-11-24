@@ -6,6 +6,11 @@ import {
   attentionConfigFor,
   clearCalibration,
   computeCalibration,
+  computeTwoStepCalibration,
+  fitEyeGain,
+  toGaze,
+  type FeatureSample,
+  type FeatureSamples,
   getCalibration,
   median,
   normalizeCalibration,
@@ -257,5 +262,130 @@ describe('normalizeCalibration + storage', () => {
     expect(await getCalibration()).toEqual(cal);
     await clearCalibration();
     expect(await getCalibration()).toBeNull();
+  });
+});
+
+// ------------------------------------------------------------------ two-step (eye gain fit)
+
+/**
+ * Simulated person whose eyes are really worth `gain` degrees per unit (not the default 30/25).
+ * Laptop: centre of screen at (yaw 3, pitch −12) from the camera; corners ±18° / ±11° around it.
+ */
+function twoStepPerson(gain: { yaw: number; pitch: number }, n = 20) {
+  const centre = { yaw: 3, pitch: -12 };
+  const target: Record<string, { yaw: number; pitch: number }> = {
+    center: centre,
+    'top-left': { yaw: centre.yaw + 18, pitch: centre.pitch + 11 },
+    'top-right': { yaw: centre.yaw - 18, pitch: centre.pitch + 11 },
+    'bottom-right': { yaw: centre.yaw - 18, pitch: centre.pitch - 11 },
+    'bottom-left': { yaw: centre.yaw + 18, pitch: centre.pitch - 11 },
+  };
+  const jitter = (i: number) => 0.3 * Math.sin(i * 1.7);
+  const make = (id: string, headShare: number): FeatureSample[] =>
+    Array.from({ length: n }, (_, i) => {
+      const t = target[id]!;
+      // headShare of the movement (from the screen centre) is done by the head, the rest by the eyes
+      const headYaw = centre.yaw + headShare * (t.yaw - centre.yaw) + jitter(i);
+      const headPitch = centre.pitch + headShare * (t.pitch - centre.pitch) + jitter(i + 3);
+      return {
+        headYaw,
+        headPitch,
+        eyeX: (t.yaw - headYaw) / gain.yaw,
+        eyeY: (t.pitch - headPitch) / gain.pitch,
+        eyeClosed: 0.1,
+      };
+    });
+  const eyesStep: FeatureSamples = {};
+  const headStep: FeatureSamples = {};
+  for (const id of Object.keys(target)) {
+    eyesStep[id as keyof FeatureSamples] = make(id, 0.1); // head mostly still
+    if (id !== 'center') headStep[id as keyof FeatureSamples] = make(id, 0.85); // head does most of it
+  }
+  return { eyesStep, headStep };
+}
+
+describe('fitEyeGain', () => {
+  it('recovers the gain from exact data', () => {
+    // Δhead = g · Δeye with g = 40
+    const fit = fitEyeGain([16, -16, 8, -8], [0.4, -0.4, 0.2, -0.2], 30);
+    expect(fit).toEqual({ gain: 40, fitted: true, residualDeg: 0 });
+  });
+
+  it('falls back to the default when both steps were done the same way', () => {
+    const fit = fitEyeGain([1, -1, 0.5, -0.5], [0.02, -0.01, 0.01, 0], 30);
+    expect(fit.fitted).toBe(false);
+    expect(fit.gain).toBe(30);
+  });
+
+  it('falls back when the result is implausible (negative or huge)', () => {
+    expect(fitEyeGain([16, -16], [-0.4, 0.4], 30).fitted).toBe(false); // negative
+    expect(fitEyeGain([60, -60], [0.15, -0.15], 30).fitted).toBe(false); // 400°/unit
+  });
+});
+
+describe('computeTwoStepCalibration', () => {
+  it("fits this person's eye gains (not the defaults)", () => {
+    const { eyesStep, headStep } = twoStepPerson({ yaw: 40, pitch: 45 });
+    const r = computeTwoStepCalibration(eyesStep, headStep, 5);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.calibration.mode).toBe('two-step');
+    expect(r.calibration.eyeGains!.yaw.fitted).toBe(true);
+    expect(r.calibration.eyeGains!.yaw.gain).toBeCloseTo(40, 0);
+    expect(r.calibration.eyeGains!.pitch.gain).toBeCloseTo(45, 0);
+    expect(r.calibration.eyeGains!.yaw.residualDeg).toBeLessThan(1);
+    const cfg = attentionConfigFor(r.calibration);
+    expect(cfg.eyeYawGain).toBeCloseTo(40, 0);
+    expect(cfg.eyePitchGain).toBeCloseTo(45, 0);
+  });
+
+  it('with fitted gains, the screen comes out at its real size, and both steps agree', () => {
+    const { eyesStep, headStep } = twoStepPerson({ yaw: 40, pitch: 45 });
+    const r = computeTwoStepCalibration(eyesStep, headStep);
+    if (!r.ok) throw new Error(r.error);
+    const m = r.calibration.measured;
+    expect(m.left).toBeCloseTo(18, 0);
+    expect(m.right).toBeCloseTo(18, 0);
+    expect(m.up).toBeCloseTo(11, 0);
+    expect(m.down).toBeCloseTo(11, 0);
+    expect(r.calibration.neutralPitch).toBeCloseTo(-12, 0);
+  });
+
+  it('the default gains would have mis-measured the same person (why fitting helps)', () => {
+    const { eyesStep, headStep } = twoStepPerson({ yaw: 40, pitch: 45 });
+    // one-step with default gains on the eyes-only data: the screen looks much smaller
+    const oneStep = computeCalibration(toGaze(eyesStep, { yaw: 30, pitch: 25 }));
+    if (!oneStep.ok) throw new Error(oneStep.error);
+    expect(oneStep.calibration.measured.up).toBeLessThan(8); // real: 11
+    // and the two steps disagree: same corner, different gaze with default gains
+    const a = toGaze(eyesStep, { yaw: 30, pitch: 25 })['top-left']!;
+    const b = toGaze(headStep, { yaw: 30, pitch: 25 })['top-left']!;
+    expect(Math.abs(median(a.map((p) => p.pitch)) - median(b.map((p) => p.pitch)))).toBeGreaterThan(3);
+  });
+
+  it('falls back to default gains (with a warning) if step 2 was done like step 1', () => {
+    const { eyesStep } = twoStepPerson({ yaw: 40, pitch: 45 });
+    const sameAgain: FeatureSamples = { ...eyesStep };
+    delete sameAgain.center;
+    const r = computeTwoStepCalibration(eyesStep, sameAgain);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.calibration.eyeGains!.yaw).toMatchObject({ fitted: false, gain: 30 });
+    expect(r.warnings.some((w) => /Couldn't fit the left\/right eye gain/.test(w))).toBe(true);
+  });
+
+  it('reports which step and dot lost the face', () => {
+    const { eyesStep, headStep } = twoStepPerson({ yaw: 40, pitch: 45 });
+    headStep['bottom-left'] = headStep['bottom-left']!.slice(0, 2);
+    const r = computeTwoStepCalibration(eyesStep, headStep);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/Step 2.*bottom-left/);
+  });
+
+  it('stored two-step calibrations validate; bad gains are rejected', () => {
+    const { eyesStep, headStep } = twoStepPerson({ yaw: 40, pitch: 45 });
+    const r = computeTwoStepCalibration(eyesStep, headStep);
+    if (!r.ok) throw new Error(r.error);
+    expect(normalizeCalibration(r.calibration)).toEqual(r.calibration);
+    const bad = { ...r.calibration, eyeGains: { ...r.calibration.eyeGains!, yaw: { gain: 500, fitted: true, residualDeg: 0 } } };
+    expect(normalizeCalibration(bad)).toBeNull();
   });
 });

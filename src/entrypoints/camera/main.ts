@@ -304,6 +304,7 @@ const calibStartBtn = $<HTMLButtonElement>('calib-start');
 const calibResetBtn = $<HTMLButtonElement>('calib-reset');
 const calibErrorEl = $<HTMLElement>('calib-error');
 const calibWarningsEl = $<HTMLElement>('calib-warnings');
+const calibTwoStepEl = $<HTMLInputElement>('calib-two-step');
 
 let calibration: Calibration | null = null;
 let attentionCfg: AttentionConfig = attentionConfigFor(null);
@@ -325,6 +326,12 @@ function renderCalibration(cal: Calibration | null) {
   $('c-box').textContent = `±${cal.yawLimit}° wide · +${cal.pitchUpLimit}° / ${cal.pitchDownLimit}° tall`;
   $('c-spread').textContent = `${cal.centerSpread}° wobble`;
   $('c-closed').textContent = (cal.closedThreshold ?? attentionCfg.closedThreshold).toFixed(2);
+  const g = cal.eyeGains;
+  const gain = (f: NonNullable<typeof g>['yaw']) =>
+    f.fitted ? `${f.gain}° (fitted, ±${f.residualDeg}°)` : `${f.gain}° (default)`;
+  $('c-gains').textContent = g
+    ? `left/right ${gain(g.yaw)} · up/down ${gain(g.pitch)}`
+    : `left/right ${attentionCfg.eyeYawGain}° · up/down ${attentionCfg.eyePitchGain}° (default, one-step)`;
 }
 
 function showCalibMessages(warnings: string[], error: string | null) {
@@ -343,7 +350,7 @@ async function startCalibration() {
   // so it happens before any await. If it's refused, the page area is used instead.
   await calibStage.requestFullscreen().catch(() => {});
 
-  const run = new CalibrationRun(calibStage, attentionCfg);
+  const run = new CalibrationRun(calibStage, calibTwoStepEl.checked ? 'two-step' : 'one-step');
   activeRun = run;
   run.setReady(cameraState.status === 'running');
   const onFullscreenExit = () => {

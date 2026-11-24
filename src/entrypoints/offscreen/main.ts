@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import type { FaceLandmarker } from '@mediapipe/tasks-vision';
+import { FaceLandmarker } from '@mediapipe/tasks-vision';
 import { loadFaceTracker } from '@/shared/faceTracker';
 import { AttentionFilter, extractFeatures } from '@/shared/attention';
 import {
@@ -9,6 +9,7 @@ import {
   type CameraState,
   type FaceFrame,
   type Message,
+  type PreviewImage,
 } from '@/shared/messages';
 
 /**
@@ -23,6 +24,9 @@ import {
 const TARGET_FPS = 15;
 const MIN_FRAME_GAP_MS = 1000 / TARGET_FPS - 2; // small slack so 30fps cameras give a steady 15
 const PREVIEW_TIMEOUT_MS = 2500;
+/** Width of the JPEG sent to the YouTube tracking preview. */
+const PREVIEW_WIDTH = 320;
+const PREVIEW_JPEG_QUALITY = 0.7;
 
 // MediaStreamTrackProcessor isn't in TypeScript's DOM types yet (Chrome-only API).
 declare class MediaStreamTrackProcessor {
@@ -39,6 +43,44 @@ let reader: ReadableStreamDefaultReader<VideoFrame> | null = null;
 let landmarker: FaceLandmarker | null = null;
 let delegate: 'GPU' | 'CPU' | undefined;
 let lastPreviewHeartbeat = -Infinity;
+let lastVideoHeartbeat = -Infinity;
+const smallCanvas = document.createElement('canvas');
+const smallCtx = smallCanvas.getContext('2d')!;
+
+type Connection = (typeof FaceLandmarker.FACE_LANDMARKS_FACE_OVAL)[number];
+const OUTLINE: Connection[] = [
+  ...FaceLandmarker.FACE_LANDMARKS_FACE_OVAL,
+  ...FaceLandmarker.FACE_LANDMARKS_LEFT_EYE,
+  ...FaceLandmarker.FACE_LANDMARKS_RIGHT_EYE,
+  ...FaceLandmarker.FACE_LANDMARKS_LEFT_EYEBROW,
+  ...FaceLandmarker.FACE_LANDMARKS_RIGHT_EYEBROW,
+  ...FaceLandmarker.FACE_LANDMARKS_LIPS,
+];
+const IRISES: Connection[] = [...FaceLandmarker.FACE_LANDMARKS_LEFT_IRIS, ...FaceLandmarker.FACE_LANDMARKS_RIGHT_IRIS];
+
+const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
+
+/** Small JPEG of the current frame + contour segments, for the YouTube tracking preview. */
+function previewImage(face: { x: number; y: number }[] | undefined, width: number, height: number): PreviewImage {
+  const h = Math.round((PREVIEW_WIDTH * height) / width);
+  if (smallCanvas.width !== PREVIEW_WIDTH || smallCanvas.height !== h) {
+    smallCanvas.width = PREVIEW_WIDTH;
+    smallCanvas.height = h;
+  }
+  smallCtx.drawImage(canvas, 0, 0, PREVIEW_WIDTH, h);
+  const segments = (conns: Connection[]) =>
+    !face
+      ? []
+      : conns.flatMap(({ start, end }) => {
+          const a = face[start], b = face[end];
+          return a && b ? [r4(a.x), r4(a.y), r4(b.x), r4(b.y)] : [];
+        });
+  return {
+    image: smallCanvas.toDataURL('image/jpeg', PREVIEW_JPEG_QUALITY),
+    outline: segments(OUTLINE),
+    irises: segments(IRISES),
+  };
+}
 const attentionFilter = new AttentionFilter();
 /** Increments on every start/stop so an old frame loop knows to quit. */
 let runId = 0;
@@ -176,8 +218,10 @@ async function frameLoop(myRun: number, r: ReadableStreamDefaultReader<VideoFram
     };
     // Only ship the 478 landmarks while a preview page is open and drawing them.
     if (face && now - lastPreviewHeartbeat < PREVIEW_TIMEOUT_MS) {
-      out.landmarks = face.flatMap((p) => [Math.round(p.x * 1e4) / 1e4, Math.round(p.y * 1e4) / 1e4]);
+      out.landmarks = face.flatMap((p) => [r4(p.x), r4(p.y)]);
     }
+    // The YouTube tracking preview (developer/demo) also gets a small picture.
+    if (now - lastVideoHeartbeat < PREVIEW_TIMEOUT_MS) out.preview = previewImage(face, width, height);
     void sendQuiet(send, { type: 'gp:face-frame', frame: out });
   }
 }
@@ -200,7 +244,8 @@ browser.runtime.onMessage.addListener((msg: unknown, _sender, sendResponse) => {
       sendResponse(state);
       return;
     case 'gp:preview-heartbeat':
-      lastPreviewHeartbeat = performance.now();
+      if (msg.video) lastVideoHeartbeat = performance.now();
+      else lastPreviewHeartbeat = performance.now();
       return;
   }
 });

@@ -28,6 +28,8 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const enabledEl = $<HTMLInputElement>('enabled');
 const overlayEl = $<HTMLInputElement>('showOverlay');
 const debugPanelEl = $<HTMLInputElement>('debugPanel');
+const trackingPreviewEl = $<HTMLInputElement>('trackingPreview');
+const previewPositionEl = $<HTMLSelectElement>('previewPosition');
 const controlsEl = $<HTMLElement>('controls');
 const rewindTotalEl = $<HTMLElement>('rewind-total');
 const tabStatusEl = $<HTMLElement>('tab-status');
@@ -37,6 +39,10 @@ function render(s: Settings) {
   enabledEl.checked = s.enabled;
   overlayEl.checked = s.showOverlay;
   debugPanelEl.checked = s.debugPanel;
+  trackingPreviewEl.checked = s.trackingPreview;
+  previewPositionEl.value = s.previewPosition;
+  previewPositionEl.disabled = !s.trackingPreview;
+  $('previewPosition-row').setAttribute('aria-disabled', String(!s.trackingPreview));
   controlsEl.classList.toggle('disabled', !s.enabled);
   for (const key of NUMERIC_KEYS) {
     $<HTMLInputElement>(key).value = String(s[key]);
@@ -205,6 +211,10 @@ async function init() {
   });
   overlayEl.addEventListener('change', () => save({ showOverlay: overlayEl.checked }));
   debugPanelEl.addEventListener('change', () => save({ debugPanel: debugPanelEl.checked }));
+  trackingPreviewEl.addEventListener('change', () => save({ trackingPreview: trackingPreviewEl.checked }));
+  previewPositionEl.addEventListener('change', () =>
+    save({ previewPosition: previewPositionEl.value as Settings['previewPosition'] }),
+  );
   $<HTMLButtonElement>('reset').addEventListener('click', async () => render(await resetSettings()));
 
   render(await getSettings());
