@@ -31,7 +31,7 @@ export const PREVIEW_POSITIONS: readonly PreviewPosition[] = ['top-right', 'bott
 export const DEFAULT_SETTINGS: Settings = {
   enabled: true,
   lookAwayThreshold: 1.2,
-  rewindBuffer: 1.0,
+  rewindBuffer: 0.5,
   resumeDelay: 0.3,
   showOverlay: true,
   debugPanel: true,
