@@ -106,6 +106,9 @@ export class GazeController {
           else if (attending !== false) go('watching'); // looked back in time (or data lost): cancel
           else if (now - this.since >= T) {
             actions.push({ type: 'pause' });
+            // Pausing ends any play grace: otherwise a pause within PLAY_GRACE_MS of our own
+            // resume (possible when T < 0.75 s) looks like "playing" and then like a user pause.
+            this.playGraceUntil = -Infinity;
             go('paused');
           }
           break;

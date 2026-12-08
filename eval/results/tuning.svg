@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" font-family="system-ui, sans-serif" font-size="13">
+<rect width="640" height="360" fill="#fff"/>
+<text x="56" y="22" font-size="15" font-weight="600" fill="#202124">Pauses vs look-away time T (D = 0.1 s)</text>
+<path d="M56 40 L56 304 L616 304" fill="none" stroke="#80868b"/>
+<text x="56" y="322" text-anchor="middle" fill="#5f6368">0.6</text>
+<text x="114.94736842105266" y="322" text-anchor="middle" fill="#5f6368">0.8</text>
+<text x="173.89473684210526" y="322" text-anchor="middle" fill="#5f6368">1</text>
+<text x="232.8421052631579" y="322" text-anchor="middle" fill="#5f6368">1.2</text>
+<text x="321.2631578947369" y="322" text-anchor="middle" fill="#5f6368">1.5</text>
+<text x="468.6315789473684" y="322" text-anchor="middle" fill="#5f6368">2</text>
+<text x="616" y="322" text-anchor="middle" fill="#5f6368">2.5</text>
+<text x="336" y="346" text-anchor="middle" fill="#5f6368">T (s)</text>
+<text x="48" y="308" text-anchor="end" fill="#5f6368">0</text>
+<text x="48" y="176" text-anchor="end" fill="#5f6368">4</text>
+<text x="48" y="44" text-anchor="end" fill="#5f6368">8</text>
+<line x1="232.8421052631579" y1="40" x2="232.8421052631579" y2="304" stroke="#1e8e3e" stroke-dasharray="4 4"/>
+<text x="238.8421052631579" y="54" fill="#1e8e3e" font-weight="600">chosen T = 1.2 s</text>
+<path d="M56.0 40.0 L114.9 139.0 L173.9 238.0 L232.8 304.0 L321.3 304.0 L468.6 304.0 L616.0 304.0" fill="none" stroke="#1a73e8" stroke-width="3"/>
+<path d="M56.0 304.0 L114.9 304.0 L173.9 304.0 L232.8 304.0 L321.3 304.0 L468.6 304.0 L616.0 304.0" fill="none" stroke="#3c4043" stroke-width="3" stroke-dasharray="8 6"/>
+<line x1="450" y1="74" x2="480" y2="74" stroke="#1a73e8" stroke-width="3"/>
+<text x="488" y="78" fill="#202124">false pauses</text>
+<line x1="450" y1="96" x2="480" y2="96" stroke="#3c4043" stroke-width="3" stroke-dasharray="8 6"/>
+<text x="488" y="100" fill="#202124">missed pauses</text>
+</svg>

@@ -171,6 +171,19 @@ describe('GazeController', () => {
     expect(log).toEqual([]);
   });
 
+  it('a second pause right after its own resume (short T) still resumes later', () => {
+    // T = 0.5 s, D = 0.1 s: away 1.0–2.0 s → pause, back → resume ~2.1 s, away again at once
+    // → pause within the 750 ms play grace; must still resume when the viewer returns at 4 s.
+    const { log, player } = simulate({
+      ms: 6000,
+      attending: (t) => !((t >= 1000 && t < 2000) || (t >= 2150 && t < 4000)),
+      settings: { lookAwayThreshold: 0.5, resumeDelay: 0.1 },
+    });
+    expect(log.filter((e) => e.actions.some((a) => a.type === 'pause'))).toHaveLength(2);
+    expect(log.filter((e) => e.actions.some((a) => a.type === 'play'))).toHaveLength(2);
+    expect(player.playing).toBe(true);
+  });
+
   it('uses the configured T', () => {
     const { log } = simulate({ ms: 5000, attending: (t) => t < 1000, settings: { lookAwayThreshold: 3 } });
     expect(log[0]!.t).toBe(4000);

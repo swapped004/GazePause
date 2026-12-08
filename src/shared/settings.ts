@@ -21,6 +21,8 @@ export interface Settings {
   trackingPreview: boolean;
   /** Which corner of the screen the tracking preview sits in. */
   previewPosition: PreviewPosition;
+  /** Show the evaluation recorder on YouTube (M6: cued sessions for tuning T, B, D). */
+  evalMode: boolean;
 }
 
 export type PreviewPosition = 'top-right' | 'bottom-right';
@@ -35,6 +37,7 @@ export const DEFAULT_SETTINGS: Settings = {
   debugPanel: true,
   trackingPreview: false,
   previewPosition: 'bottom-right',
+  evalMode: false,
 };
 
 /** Allowed range and slider step for each numeric setting. */
@@ -71,6 +74,7 @@ export function normalizeSettings(raw: unknown): Settings {
     previewPosition: PREVIEW_POSITIONS.includes(r.previewPosition as PreviewPosition)
       ? (r.previewPosition as PreviewPosition)
       : DEFAULT_SETTINGS.previewPosition,
+    evalMode: typeof r.evalMode === 'boolean' ? r.evalMode : DEFAULT_SETTINGS.evalMode,
   };
 }
 

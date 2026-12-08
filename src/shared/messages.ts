@@ -96,6 +96,11 @@ export interface AttentionUpdate {
   attending: boolean;
   awayReason: AwayReason | null;
   faceFound: boolean;
+  /** Instant per-frame verdict before filtering, and why it's off-screen (for eval logs, M6). */
+  onScreen: boolean;
+  reason: AwayReason | null;
+  /** Raw head/eye features of the frame (for eval logs, M6). */
+  features: FaceFeatures;
   /** Date.now() when the background forwarded it; lets the tab notice stale data. */
   sentAt: number;
 }

@@ -161,11 +161,14 @@ export default defineBackground(() => {
 
     // Every processed camera frame: pass the attention result on to the YouTube tab.
     if (msg.type === 'gp:face-frame') {
-      const { attention, faceFound } = msg.frame;
+      const { attention, faceFound, features } = msg.frame;
       void forwardAttention({
         attending: attention.attending,
         awayReason: attention.awayReason,
         faceFound,
+        onScreen: attention.onScreen,
+        reason: attention.reason,
+        features,
         sentAt: Date.now(),
       });
       // Tracking preview on YouTube switched on: pass the picture along too.

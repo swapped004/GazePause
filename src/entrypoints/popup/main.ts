@@ -30,6 +30,7 @@ const overlayEl = $<HTMLInputElement>('showOverlay');
 const debugPanelEl = $<HTMLInputElement>('debugPanel');
 const trackingPreviewEl = $<HTMLInputElement>('trackingPreview');
 const previewPositionEl = $<HTMLSelectElement>('previewPosition');
+const evalModeEl = $<HTMLInputElement>('evalMode');
 const controlsEl = $<HTMLElement>('controls');
 const rewindTotalEl = $<HTMLElement>('rewind-total');
 const tabStatusEl = $<HTMLElement>('tab-status');
@@ -41,6 +42,7 @@ function render(s: Settings) {
   debugPanelEl.checked = s.debugPanel;
   trackingPreviewEl.checked = s.trackingPreview;
   previewPositionEl.value = s.previewPosition;
+  evalModeEl.checked = s.evalMode;
   previewPositionEl.disabled = !s.trackingPreview;
   $('previewPosition-row').setAttribute('aria-disabled', String(!s.trackingPreview));
   controlsEl.classList.toggle('disabled', !s.enabled);
@@ -211,6 +213,7 @@ async function init() {
   });
   overlayEl.addEventListener('change', () => save({ showOverlay: overlayEl.checked }));
   debugPanelEl.addEventListener('change', () => save({ debugPanel: debugPanelEl.checked }));
+  evalModeEl.addEventListener('change', () => save({ evalMode: evalModeEl.checked }));
   trackingPreviewEl.addEventListener('change', () => save({ trackingPreview: trackingPreviewEl.checked }));
   previewPositionEl.addEventListener('change', () =>
     save({ previewPosition: previewPositionEl.value as Settings['previewPosition'] }),

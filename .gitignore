@@ -44,3 +44,7 @@ eval/logs/
 .DS_Store
 Thumbs.db
 *.swp
+
+
+#eval data
+eval_data/

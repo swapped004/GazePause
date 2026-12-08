@@ -8,6 +8,7 @@ import { YouTubePlayer } from '@/youtube/player';
 import { createDebugPanel } from '@/youtube/debugPanel';
 import { createOverlay } from '@/youtube/overlay';
 import { createTrackingPreview } from '@/youtube/trackingPreview';
+import { createEvalRecorder } from '@/youtube/evalRecorder';
 import { attentionConfigFor, getCalibration, watchCalibration } from '@/shared/calibration';
 import { sendQuiet } from '@/shared/messages';
 
@@ -21,6 +22,7 @@ const TICK_MS = 50;
  *  - M3: finds and controls the <video>, tracks who paused it, receives attention updates.
  *  - M4: runs the GazeController state machine (look away ≥ T → pause; look back ≥ D →
  *        rewind T+B and play) and draws the countdown/paused overlay on the player.
+ *  - M6: evaluation recorder (cued sessions, logs attention for tuning T, B, D offline).
  */
 export default defineContentScript({
   matches: ['*://*.youtube.com/*'],
@@ -36,6 +38,8 @@ export default defineContentScript({
     const panel = createDebugPanel();
     const overlay = createOverlay();
     const preview = createTrackingPreview();
+    const recorder = createEvalRecorder();
+    let calibration: Awaited<ReturnType<typeof getCalibration>> = null;
     const player = new YouTubePlayer(() => tick());
     const controller = new GazeController();
 
@@ -64,9 +68,14 @@ export default defineContentScript({
     function applyPreviewSettings() {
       preview.setVisible(settings.trackingPreview);
       preview.setPosition(settings.previewPosition);
+      recorder.setContext(settings, calibration);
+      recorder.setVisible(settings.evalMode);
     }
-    const loadCalibration = (cal: Awaited<ReturnType<typeof getCalibration>>) =>
+    const loadCalibration = (cal: Awaited<ReturnType<typeof getCalibration>>) => {
+      calibration = cal;
       preview.setConfig(attentionConfigFor(cal), cal);
+      recorder.setContext(settings, cal);
+    };
     void getCalibration().then(loadCalibration);
     const unwatchCalibration = watchCalibration(loadCalibration);
     applyPreviewSettings();
@@ -131,6 +140,7 @@ export default defineContentScript({
 
         case 'gp:attention':
           attention = msg.update;
+          recorder.attention(msg.update);
           tick();
           return;
 
@@ -162,6 +172,7 @@ export default defineContentScript({
       unwatch();
       unwatchCalibration();
       preview.remove();
+      recorder.remove();
       window.removeEventListener('yt-navigate-finish', onNavigate);
       browser.runtime.onMessage.removeListener(onMessage);
       player.destroy();
