@@ -1,0 +1,5 @@
+calibration,session,own,eyesHit,eyesClear,eyesWorst,headHit,headClear,headWorst,offHit,offClear,offWorst
+two-step,gazepause-calibration-2026-12-09-0157,true,0.988,6.238,2.853,0.912,7.224,-1.667,0.702,18.9,-0.549
+two-step,gazepause-calibration-2026-12-09-0201,false,0.994,5.57,4.54,1,7.363,3.473,0.739,30.826,-3.943
+one-step,gazepause-calibration-2026-12-09-0157,false,0.924,5.347,0.327,0.9,6.027,-6.062,0.833,20.664,1.571
+one-step,gazepause-calibration-2026-12-09-0201,true,0.982,7.246,2.173,0.949,6.105,1.41,0.739,35.726,-1.368

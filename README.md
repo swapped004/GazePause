@@ -42,6 +42,7 @@ Other commands:
 | `npm test` | Unit tests (Vitest) |
 | `npm run compile` | Type-check |
 | `node eval/tune.mjs` | Parameter tuning from recorded logs (needs Node 23.6+, see below) |
+| `node eval/calibration.mjs` | One-step vs two-step calibration comparison from calibration-test logs |
 
 ## How the code is organised
 
@@ -92,6 +93,7 @@ src/
 eval/                     evaluation (parameter tuning)
   analyze.ts              replays logs through the real state machine for many T / D values
   tune.mjs                command-line script: prints the sweep, picks T, B, D
+  calibration.ts/.mjs     calibration comparison: applies every calibration to every test session
   results/                tuning.csv, tuning.svg (chart) and TUNING_RESULTS.md (write-up)
 
 tests/                    Vitest unit tests for everything in shared/ and eval/
@@ -111,5 +113,6 @@ wxt.config.ts             manifest: permissions, keyboard shortcut, CSP for WebA
 
 To redo the parameter tuning: turn on **Evaluation recorder** in the popup's Developer section, record
 a scripted session (follow the spoken cues) and a free one on YouTube, put the downloaded
-`gazepause-*.json` files in `eval/logs/`, and run `node eval/tune.mjs`. The raw logs aren't
+`gazepause-*.json` files in `eval/logs/`, and run `node eval/tune.mjs`. For the calibration
+comparison, record a **Calibration test** with each calibration and run `node eval/calibration.mjs`. The raw logs aren't
 in the repo, the results are in `eval/results/`.

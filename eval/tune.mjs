@@ -28,7 +28,14 @@ if (!files.length) {
   process.exit(1);
 }
 
-const logs = files.map((f) => ({ file: basename(f), log: JSON.parse(readFileSync(f, 'utf8')) }));
+// Calibration-test logs are analysed by eval/calibration.mjs instead.
+const logs = files
+  .map((f) => ({ file: basename(f), log: JSON.parse(readFileSync(f, 'utf8')) }))
+  .filter((l) => l.log.kind !== 'calibration');
+if (!logs.length) {
+  console.error('No scripted or free sessions found.');
+  process.exit(1);
+}
 
 console.log('\nSessions');
 for (const { file, log } of logs) {

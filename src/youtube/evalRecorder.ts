@@ -3,6 +3,7 @@ import type { Settings } from '@/shared/settings';
 import { attentionConfigFor, type Calibration } from '@/shared/calibration';
 import {
   logFileName,
+  makeCalibrationTestSchedule,
   makeSchedule,
   scheduleLength,
   seededRandom,
@@ -17,10 +18,23 @@ import {
 const NO_DATA_MS = 1000;
 const LOOP_MS = 50;
 
-const INSTRUCTIONS: Record<PlannedCue['kind'], string> = {
+const INSTRUCTIONS: Record<Exclude<PlannedCue['kind'], 'target'>, string> = {
   glance: 'Glance at your phone and straight back',
   away: 'Look at your phone until you hear “back”',
   corner: 'Look at that screen corner until “back”',
+};
+
+function instruction(cue: PlannedCue): string {
+  if (cue.kind !== 'target') return INSTRUCTIONS[cue.kind];
+  if (cue.style === 'eyes') return `Head still, eyes only: ${cue.target}`;
+  if (cue.style === 'head') return `Turn your head to face: ${cue.target}`;
+  return `Look naturally: ${cue.target}`;
+}
+
+const START_SPEECH: Record<SessionKind, string> = {
+  scripted: 'Starting. Watch the video.',
+  free: 'Recording. Watch normally.',
+  calibration: 'Starting. Look at the centre of the video.',
 };
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -31,9 +45,12 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
  *  - Scripted session (~5 min): speaks 24 cues ("glance", "look away" … "back", "top left" …
  *    "back") on a random schedule and logs every attention update next to the cue times.
  *  - Free session: no cues, just watch normally; stop it yourself.
+ *  - Calibration test (~2 min): speaks 20 targets on and just off the screen ("eyes, top left",
+ *    "head, bottom", "keyboard" … "back"), with whatever calibration is active.
  *
  * When a session ends the log is downloaded as JSON; put it in eval/logs/ and run
- * `node eval/tune.mjs`. Nothing is sent anywhere.
+ * `node eval/tune.mjs` (scripted/free) or `node eval/calibration.mjs` (calibration test).
+ * Nothing is sent anywhere.
  */
 export function createEvalRecorder() {
   const host = document.createElement('div');
@@ -69,6 +86,9 @@ export function createEvalRecorder() {
         <li><b>Scripted</b> (~5 min): follow the spoken cues. “glance” = quick look at the phone
           and back; “look away” = phone until “back”; “top left” etc. = that screen corner until “back”.</li>
         <li><b>Free</b>: just watch normally (lean, sip, shift), then press Stop.</li>
+        <li><b>Calibration test</b> (~2 min, uses the active calibration): “eyes, top left” = keep
+          your head still and move only your eyes; “head, top left” = turn your head to face it;
+          “keyboard”, “left of the screen” etc. = look just past the screen. “back” = video centre.</li>
       </ul>
       <div class="now" id="now"></div>
       <div class="meta" id="meta"></div>
@@ -76,6 +96,7 @@ export function createEvalRecorder() {
       <div class="row">
         <button class="primary" id="scripted">Scripted session</button>
         <button id="free">Free session</button>
+        <button id="caltest">Calibration test</button>
         <button id="stop" disabled>Stop &amp; save</button>
       </div>
     </div>
@@ -119,14 +140,15 @@ export function createEvalRecorder() {
     kind = k;
     t0 = performance.now();
     createdAt = new Date().toISOString();
-    plan = k === 'scripted' ? makeSchedule(seededRandom(Date.now())) : [];
+    const rand = seededRandom(Date.now());
+    plan = k === 'scripted' ? makeSchedule(rand) : k === 'calibration' ? makeCalibrationTestSchedule(rand) : [];
     logged = [];
     frames = [];
     nextCue = 0;
     pendingBack = null;
     lastFrameAt = -Infinity;
     speechSynthesis.cancel();
-    speak(k === 'scripted' ? 'Starting. Watch the video.' : 'Recording. Watch normally.');
+    speak(START_SPEECH[k]);
     loop = window.setInterval(step, LOOP_MS);
     render();
   }
@@ -155,7 +177,7 @@ export function createEvalRecorder() {
       nextCue++;
     }
 
-    if (kind === 'scripted' && elapsed >= scheduleLength(plan) && !pendingBack) {
+    if (kind !== 'free' && elapsed >= scheduleLength(plan) && !pendingBack) {
       finish(true);
       return;
     }
@@ -203,6 +225,7 @@ export function createEvalRecorder() {
     const recording = kind !== null;
     btn('scripted').disabled = recording;
     btn('free').disabled = recording;
+    btn('caltest').disabled = recording;
     btn('stop').disabled = !recording;
     el('help').hidden = recording;
     el('warn').hidden = !recording || performance.now() - lastFrameAt < NO_DATA_MS;
@@ -216,7 +239,11 @@ export function createEvalRecorder() {
     }
     const current = pendingBack ?? logged[logged.length - 1];
     const active =
-      current && (pendingBack || performance.now() - current.cueAt < 2500) ? INSTRUCTIONS[current.kind] : 'Watch the video';
+      current && (pendingBack || performance.now() - current.cueAt < 2500)
+        ? instruction(current)
+        : kind === 'calibration'
+          ? 'Look at the centre of the video'
+          : 'Watch the video';
     el('now').textContent = active;
     const left = Math.max(0, scheduleLength(plan) / 1000 - elapsed);
     el('meta').textContent = `Cue ${logged.length}/${plan.length} · ${fmt(left)} left · ${frames.length} frames`;
@@ -224,6 +251,7 @@ export function createEvalRecorder() {
 
   btn('scripted').addEventListener('click', () => start('scripted'));
   btn('free').addEventListener('click', () => start('free'));
+  btn('caltest').addEventListener('click', () => start('calibration'));
   btn('stop').addEventListener('click', () => finish(kind === 'free'));
 
   return {

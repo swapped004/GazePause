@@ -1,0 +1,95 @@
+{
+  "logs": [
+    "gazepause-calibration-2026-12-09-0157",
+    "gazepause-calibration-2026-12-09-0201"
+  ],
+  "calibrations": [
+    {
+      "label": "two-step",
+      "file": "gazepause-calibration-2026-12-09-0157",
+      "config": {
+        "neutralYaw": 2.9,
+        "neutralPitch": -13.7,
+        "yawLimit": 22.6,
+        "pitchUpLimit": 13.6,
+        "pitchDownLimit": -12,
+        "eyeYawGain": 36.2,
+        "eyePitchGain": 27.5,
+        "closedThreshold": 0.55,
+        "blinkMaxMs": 400,
+        "hysteresisDeg": 3,
+        "minFlipMs": 100,
+        "eyesClosedIsAway": true
+      },
+      "measured": {
+        "down": 7,
+        "left": 15.5,
+        "right": 17.6,
+        "up": 8.6
+      },
+      "eyeGains": {
+        "pitch": {
+          "fitted": true,
+          "gain": 27.5,
+          "residualDeg": 2.2
+        },
+        "yaw": {
+          "fitted": true,
+          "gain": 36.2,
+          "residualDeg": 4.3
+        }
+      }
+    },
+    {
+      "label": "one-step",
+      "file": "gazepause-calibration-2026-12-09-0201",
+      "config": {
+        "neutralYaw": 1.8,
+        "neutralPitch": -10.6,
+        "yawLimit": 17.7,
+        "pitchUpLimit": 13,
+        "pitchDownLimit": -13.5,
+        "eyeYawGain": 30,
+        "eyePitchGain": 25,
+        "closedThreshold": 0.55,
+        "blinkMaxMs": 400,
+        "hysteresisDeg": 3,
+        "minFlipMs": 100,
+        "eyesClosedIsAway": true
+      },
+      "measured": {
+        "down": 8.5,
+        "left": 12.6,
+        "right": 12.7,
+        "up": 8
+      },
+      "eyeGains": null
+    }
+  ],
+  "pooled": [
+    {
+      "label": "two-step",
+      "eyesHit": 0.991,
+      "eyesClear": 5.792,
+      "eyesWorst": 2.853,
+      "headHit": 0.957,
+      "headClear": 7.363,
+      "headWorst": -1.667,
+      "offHit": 0.721,
+      "offClear": 25.554,
+      "offWorst": -3.943
+    },
+    {
+      "label": "one-step",
+      "eyesHit": 0.953,
+      "eyesClear": 5.97,
+      "eyesWorst": 0.327,
+      "headHit": 0.925,
+      "headClear": 6.027,
+      "headWorst": -6.062,
+      "offHit": 0.785,
+      "offClear": 28.596,
+      "offWorst": -1.368
+    }
+  ]
+}

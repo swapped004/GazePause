@@ -44,7 +44,7 @@ describe('normalizeSettings', () => {
 
 describe('rewindAmount', () => {
   it('is T + B', () => {
-    expect(rewindAmount(DEFAULT_SETTINGS)).toBe(2.2);
+    expect(rewindAmount(DEFAULT_SETTINGS)).toBe(1.7);
     expect(rewindAmount({ ...DEFAULT_SETTINGS, lookAwayThreshold: 0.7, rewindBuffer: 0.1 })).toBe(0.8);
   });
 });

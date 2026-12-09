@@ -48,3 +48,6 @@ Thumbs.db
 
 #eval data
 eval_data/
+
+# Report (Overleaf) files
+overleaf_report/

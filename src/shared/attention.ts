@@ -229,7 +229,12 @@ export class AttentionFilter {
   private pendingSince: number | null = null;
   private closedSince: number | null = null;
 
-  constructor(public cfg: AttentionConfig = DEFAULT_ATTENTION_CONFIG) {}
+  cfg: AttentionConfig;
+
+  // A plain field rather than a parameter property, so Node can run this file directly (eval/).
+  constructor(cfg: AttentionConfig = DEFAULT_ATTENTION_CONFIG) {
+    this.cfg = cfg;
+  }
 
   reset() {
     this.attending = true;

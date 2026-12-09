@@ -7,17 +7,21 @@ import type { Calibration } from './calibration';
  *
  * A *scripted* session plays spoken cues on a random schedule; the cue times are the ground
  * truth for what the viewer was doing. A *free* session has no cues: the viewer just watches,
- * so every pause in it is a false pause.
+ * so its pauses are only counted. A *calibration* test session (eval/calibration.mjs) asks the
+ * viewer to look at points on and just off the screen, to compare calibrations.
  */
 
-export type SessionKind = 'scripted' | 'free';
+export type SessionKind = 'scripted' | 'free' | 'calibration';
 
 /**
  *  glance: quick look at the phone and straight back (self-timed)   → should NOT pause
  *  away:   look at the phone until the "back" cue (3–6 s)           → SHOULD pause, then rewind
  *  corner: look at a screen corner until "back" (3 s)               → should NOT pause
  */
-export type CueKind = 'glance' | 'away' | 'corner';
+export type CueKind = 'glance' | 'away' | 'corner' | 'target';
+
+/** Calibration test: how to look at the target. */
+export type LookStyle = 'eyes' | 'head' | 'natural';
 
 export interface PlannedCue {
   kind: CueKind;
@@ -25,8 +29,12 @@ export interface PlannedCue {
   say: string;
   /** When to speak it, ms after the session starts. */
   at: number;
-  /** For away/corner: how long until "back" is spoken, ms. */
+  /** For away/corner/target: how long until "back" is spoken, ms. */
   holdMs?: number;
+  /** Calibration test only: target name, whether it is on the screen, and how to look at it. */
+  target?: string;
+  onScreen?: boolean;
+  style?: LookStyle;
 }
 
 export interface LoggedCue extends PlannedCue {
@@ -133,4 +141,44 @@ export function logFileName(log: Pick<EvalLog, 'kind' | 'createdAt'>): string {
   const p = (n: number) => String(n).padStart(2, '0');
   const stamp = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
   return `gazepause-${log.kind}-${stamp}.json`;
+}
+
+// ------------------------------------------------------------------ calibration test
+
+export const CAL_TEST = {
+  leadMs: 4000,
+  /** Looking at the target, until "back". */
+  holdMs: 3000,
+  /** Back at the video centre between targets. */
+  gapMs: 2500,
+  /** On-screen targets, each looked at twice: eyes only, then (elsewhere in the order) head turn. */
+  onScreen: ['top left', 'top', 'top right', 'right', 'bottom right', 'bottom', 'bottom left', 'left'],
+  /** Just off the screen: looked at naturally. */
+  offScreen: ['keyboard', 'left of the screen', 'right of the screen', 'above the screen'],
+} as const;
+
+/**
+ * Calibration test: 16 on-screen cues (8 points × eyes only / head turn) and 4 just-off-screen
+ * cues, shuffled. About 2 minutes.
+ */
+export function makeCalibrationTestSchedule(rand: () => number): PlannedCue[] {
+  const C = CAL_TEST;
+  const items: Omit<PlannedCue, 'at'>[] = [];
+  for (const target of C.onScreen) {
+    items.push({ kind: 'target', target, onScreen: true, style: 'eyes', say: `eyes, ${target}`, holdMs: C.holdMs });
+    items.push({ kind: 'target', target, onScreen: true, style: 'head', say: `head, ${target}`, holdMs: C.holdMs });
+  }
+  for (const target of C.offScreen) {
+    items.push({ kind: 'target', target, onScreen: false, style: 'natural', say: target, holdMs: C.holdMs });
+  }
+  for (let i = items.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [items[i], items[j]] = [items[j]!, items[i]!];
+  }
+  let at = C.leadMs;
+  return items.map((item) => {
+    const cue = { ...item, at };
+    at += C.holdMs + C.gapMs;
+    return cue;
+  });
 }
